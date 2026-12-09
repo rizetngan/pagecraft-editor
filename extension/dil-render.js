@@ -767,10 +767,25 @@ code{font-family:ui-monospace,Consolas,monospace;background:#f3f3f3;border-radiu
   const JUSTIFY = {start:'flex-start', end:'flex-end', center:'center', between:'space-between', around:'space-around', evenly:'space-evenly'};
   const ALIGN = {start:'flex-start', end:'flex-end', center:'center', stretch:'stretch', baseline:'baseline'};
   const safeCss = value => typeof value === 'string' && /^[\w#.,()%\s/+-]+$/.test(value) ? value : null;
+  const safePaint=value=>safeCss(value)&&!/(?:url|expression|image-set)\s*\(/i.test(value)?value:null;
   const cssLength = value => typeof value === 'number' ? `${value * 4}px` : /^[\d.]+(px|%|rem|em)?$/.test(String(value)) ? String(value) : null;
   const DARK_SURFACE_VARS='--dil-surface:#252c36;--dil-surface-muted:#2b333f;--dil-surface-strong:#333d49;--dil-status-success:#20392d;--dil-status-danger:#442b32;--dil-status-warning:#44362a;--dil-status-info:#263a52';
   const DARK_BACKGROUND_TOKEN={surface:'surface','surface-primary':'surface','surface-secondary':'surface-muted','surface-tertiary':'surface-strong','surface-elevated':'surface',
     success:'status-success',danger:'status-danger',warning:'status-warning',info:'status-info'};
+  // Keep source panel colors without inheriting unreadable theme text.
+  function contrastInk(value) {
+    const color=String(value).trim().toLowerCase();
+    let channels;
+    if(/^#[0-9a-f]{3}$/.test(color))channels=[...color.slice(1)].map(c=>parseInt(c+c,16));
+    if(/^#[0-9a-f]{6}$/.test(color))channels=color.slice(1).match(/../g).map(c=>parseInt(c,16));
+    const rgb=/^rgb\(\s*(\d{1,3})[, ]+\s*(\d{1,3})[, ]+\s*(\d{1,3})\s*\)$/.exec(color);
+    if(rgb)channels=rgb.slice(1).map(Number);
+    if(!channels||channels.some(v=>v>255))return '';
+    const l=([r,g,b])=>[r,g,b].map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+    const surface=l(channels),contrast=(x,y)=>(Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+    const darkOnLight=contrast(surface,l([21,32,47]))>=contrast(surface,l([245,248,252]));
+    return darkOnLight?'color:#15202f;--pc-ink:#15202f;--pc-quiet:#35425a;--pc-accent:#184e81;--pc-good:#125337;--pc-bad:#852039;--pc-warn:#6b3d00':'color:#f5f8fc;--pc-ink:#f5f8fc;--pc-quiet:#dae3f1;--pc-accent:#c2dfff;--pc-good:#aff2ca;--pc-bad:#ffc4cd;--pc-warn:#ffdc9e';
+  }
   // A neutral near-white fill is usually a text panel. Leave branded colors, charts and gradients alone.
   function neutralSurface(value) {
     const color=String(value).toLowerCase().trim();
@@ -792,17 +807,29 @@ ${scope} .dil-root .slider-input{background:#353d48}
 ${scope} .dil-root .slider-input::-webkit-slider-thumb{background:#cbd5e1;border-color:#596575}
 ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-color:#596575}`;
   function boxStyle(p,themeAware=false) {
-    const s = [], length = v => typeof v === 'number' ? `${v * 4}px` : safeCss(v);
+    const s = [], length = v => typeof v === 'number' && Number.isFinite(v) ? String(v*4)+'px' : typeof v==='string'&&/^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%)$|^0$/.test(v.trim())?v.trim():null;
+    function spaced(name,value){
+      if(Array.isArray(value))return;
+      if(value&&typeof value==='object'){
+        for(const [side,axis] of [['top','y'],['right','x'],['bottom','y'],['left','x']]){
+          const v=length(value[side]??value[axis]);if(v)s.push(name+'-'+side+':'+v);
+        }
+      }else{
+        const values=typeof value==='string'?value.trim().split(/\s+/).map(length):[length(value)];
+        if(values.length&&values.length<=4&&values.every(Boolean))s.push(name+':'+values.join(' '));
+      }
+    }
     for (const [prop, css] of [['maxWidth','max-width'],['width','width'],['minWidth','min-width'],['height','height'],['maxHeight','max-height'],['minHeight','min-height']]) {const v = p[prop] != null && (typeof p[prop] === 'number' ? `${p[prop]}px` : safeCss(p[prop]));if (v) s.push(`${css}:${v}`);}
     // size="10px" is a square (GPT-6.2 draws legend dots this way). Only a length counts: a
     // card's size="md" is its padding preset.
     if (p.size != null && p.width == null && p.height == null) {const v = typeof p.size === 'number' ? `${p.size}px` : /^\d+(\.\d+)?(px|rem|em)$/.test(String(p.size)) ? String(p.size) : null;if (v) s.push(`width:${v};height:${v};flex:none`);}
-    if (p.gap != null && length(p.gap)) s.push(`gap:${length(p.gap)}`);
-    if (typeof p.padding === 'number' || typeof p.padding === 'string') {const v = length(p.padding);if (v) s.push(`padding:${v}`);}
-    else if (p.padding && typeof p.padding === 'object') s.push(`padding:${(p.padding.y ?? p.padding.top ?? 0) * 4}px ${(p.padding.x ?? p.padding.right ?? 0) * 4}px`);
+    if (p.gap != null && (length(p.gap)||safeCss(p.gap))) s.push(`gap:${length(p.gap)||safeCss(p.gap)}`);
+    spaced('padding',p.padding);
+    spaced('margin',p.margin);
     if (p.radius != null) {const v = RADIUS[p.radius] ?? (p.radius === true ? RADIUS.md : cssLength(p.radius));if (v) s.push(`border-radius:${v}`);}
     if (p.border) s.push('border:1px solid rgba(13,13,13,.1)');
-    if (p.background != null) {const v = Object.hasOwn(BACKGROUND,p.background)?BACKGROUND[p.background]:safeCss(p.background);const token=themeAware&&v?(Object.hasOwn(DARK_BACKGROUND_TOKEN,p.background)?DARK_BACKGROUND_TOKEN[p.background]:neutralSurface(v)):null;if(v)s.push(token?`background:var(--dil-${token},${v})`:`background:${v}`);}
+    const explicitBackground=p.background??p.backgroundColor??p.bgColor;
+    if (explicitBackground != null) {const v = Object.hasOwn(BACKGROUND,explicitBackground)?BACKGROUND[explicitBackground]:safePaint(explicitBackground);const token=themeAware&&v?(Object.hasOwn(DARK_BACKGROUND_TOKEN,explicitBackground)?DARK_BACKGROUND_TOKEN[explicitBackground]:neutralSurface(v)):null;if(v){s.push(token?`background:var(--dil-${token},${v})`:`background:${v}`);if(!token){const ink=contrastInk(v);if(ink)s.push(ink);}}}
     if (p.align && ALIGN[p.align]) s.push(`align-items:${ALIGN[p.align]}`);
     if (p.justify && JUSTIFY[p.justify]) s.push(`justify-content:${JUSTIFY[p.justify]}`);
     if (p.clip) s.push('overflow:hidden');
@@ -819,12 +846,16 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
     const c = [base];
     if (p.size) c.push(`${base === 'title' ? 'ts' : 'fs'}-${String(p.size).replace(/[^\w-]/g, '')}`);
     if (p.weight) c.push(`fw-${String(p.weight).replace(/[^\w-]/g, '')}`);
-    const color = p.color ?? (p.secondary ? 'secondary' : p.success ? 'success' : p.danger ? 'danger' : null);
+    const color = p.color ?? p.textColor ?? (p.secondary ? 'secondary' : p.success ? 'success' : p.danger ? 'danger' : null);
     if (color && /^[a-z-]+$/.test(color)) c.push(`c-${color}`);
     if (p.tabularNums) c.push('tnum');
     return c.filter(Boolean).join(' ');
   };
-  const textStyle = p => {const s = [];if (p.color && !/^[a-z-]+$/.test(p.color) && safeCss(p.color)) s.push(`color:${p.color}`);if (p.textAlign && ['left','right','center','start','end'].includes(p.textAlign)) s.push(`text-align:${p.textAlign}`);if (p.preserveWhitespace) s.push('white-space:pre-wrap');if (p.lineThrough) s.push('text-decoration:line-through');return s.length ? ` style="${s.join(';')}"` : '';};
+  const colorRoles=new Set(['secondary','muted','tertiary','subtle','accent','info','success','positive','danger','negative','error','warning']);
+  const textStyle = p => {const s = [],color=p.color??p.textColor;
+    if(color&&!colorRoles.has(color)&&safePaint(color))s.push('color:'+color);
+    if(typeof p.fontSize==='string'&&cssLength(p.fontSize))s.push('font-size:'+p.fontSize);
+    if(typeof p.lineHeight==='number'&&p.lineHeight>=1&&p.lineHeight<=3)s.push('line-height:'+p.lineHeight);if (p.textAlign && ['left','right','center','start','end'].includes(p.textAlign)) s.push(`text-align:${p.textAlign}`);if (p.preserveWhitespace) s.push('white-space:pre-wrap');if (p.lineThrough) s.push('text-decoration:line-through');return s.length ? ` style="${s.join(';')}"` : '';};
   function mermaidSource(value, language) {
     let source=String(value??'').trim().replace(/\r\n?/g,'\n');
     if(!source||source.length>30000)return null;
@@ -933,8 +964,10 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
   const PALETTE = ['#3a83f7','#53b559','#ee7c37','#924ff7','#cf6194','#d2a02b'];
   function chartSvg(p, pie) {
     const {rows, xKey, series} = chartModel(p, pie), W = 640, H = Math.max(180, Math.min(480, Number(p.height) || 280));
-    const color = (s, i) => safeCss(s?.color) || safeCss(s?.fill) || PALETTE[i % PALETTE.length];
-    const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;height:auto" font-size="12" fill="#5d5d5d">${body}</svg>`;
+    const color = (s,i) => escapeHtml(safePaint(s?.color)||safePaint(s?.fill)||PALETTE[i%PALETTE.length]);
+    const item=(label,paint)=>'<li><span class="pc-chart-chip" aria-hidden="true" style="background:'+paint+'"></span><span>'+escapeHtml(label)+'</span></li>';
+    const figure=(plot,labels)=>'<figure class="pc-chart'+(pie?' pie':'')+'"><div class="pc-chart-plot">'+plot+'</div><ul class="pc-chart-legend">'+labels+'</ul></figure>';
+    const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${pie?H:W} ${H}" width="100%" style="display:block;height:auto" font-size="12" fill="currentColor" role="img">${body}</svg>`;
     if (!rows.length || !series.length) return `<div class="widget">${escapeHtml(t('dil.chartEmptyHtml'))}</div>`;
     if (pie) {
       const s = series[0], values = rows.map(r => Math.max(0, Number(r[s.dataKey]) || 0)), total = values.reduce((a, b) => a + b, 0) || 1;
@@ -942,40 +975,39 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
       values.forEach((v, i) => {
         const next = angle + v / total * Math.PI * 2, large = next - angle > Math.PI ? 1 : 0;
         const [x1, y1, x2, y2] = [cx + r * Math.cos(angle), cy + r * Math.sin(angle), cx + r * Math.cos(next), cy + r * Math.sin(next)];
-        out += v >= total ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PALETTE[i % PALETTE.length]}"/>` : `<path d="M${cx} ${cy} L${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${PALETTE[i % PALETTE.length]}" stroke="#fff" stroke-width="2"/>`;
+        out += v >= total ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color(rows[i],i)}"/>` : `<path d="M${cx} ${cy} L${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${color(rows[i],i)}" stroke="#fff" stroke-width="2"/>`;
         angle = next;
       });
-      rows.forEach((row, i) => {out += `<rect x="${H + 24}" y="${24 + i * 22}" width="10" height="10" rx="2" fill="${PALETTE[i % PALETTE.length]}"/><text x="${H + 40}" y="${33 + i * 22}" fill="#0d0d0d">${escapeHtml(t('dil.pieItem', row[xKey], formatNumber(values[i]) + (s.valueSuffix || ''), Math.round(values[i] / total * 100)))}</text>`;});
-      return svg(out);
+      return figure(svg(out),rows.map((row,i)=>item(t('dil.pieItem',row[xKey],formatNumber(values[i]),formatNumber(values[i]/total*100)),color(row,i))).join(''));
     }
-    const line = p.showDots === true || series.some(s => s.type === 'line' || s.chartType === 'line');
+    const lineFor=s=>s.type==='line'||s.chartType==='line'||(p.showDots===true&&!s.type&&!s.chartType);
+    const bars=series.filter(s=>!lineFor(s));
     const values = rows.flatMap(r => series.map(s => Number(r[s.dataKey]))).filter(Number.isFinite);
     let min = Math.min(0, ...values), max = Math.max(0, ...values);if (max === min) max = min + 1;
     const rough = (max - min) / 4, mag = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(v => v >= rough);
     min = Math.floor(min / step) * step;max = Math.ceil(max / step) * step;
-    const L = 48, R = 12, T = 30, B = 30, plotW = W - L - R, plotH = H - T - B, y = v => T + (max - v) / (max - min) * plotH, band = plotW / rows.length;
+    const L = 56, R = 14, T = 16, B = 36, plotW = W - L - R, plotH = H - T - B, y = v => T + (max - v) / (max - min) * plotH, band = plotW / rows.length;
     let out = '';
-    for (let v = min; v <= max + step / 2; v += step) out += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="rgba(13,13,13,${Math.abs(v) < step / 1e6 ? '.25' : '.08'})"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${escapeHtml(formatNumber(v))}</text>`;
+    for (let v = min; v <= max + step / 2; v += step) out += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="currentColor" stroke-opacity="${Math.abs(v) < step / 1e6 ? '.55' : '.18'}"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${escapeHtml(formatNumber(v))}</text>`;
     const every = Math.ceil(rows.length / 12);
     rows.forEach((row, i) => {if (i % every === 0) out += `<text x="${(L + band * (i + .5)).toFixed(1)}" y="${H - 10}" text-anchor="middle">${escapeHtml(String(row[xKey] ?? ''))}</text>`;});
     series.forEach((s, si) => {
-      if (line) {
+      if (lineFor(s)) {
         const pts = rows.map((row, i) => [L + band * (i + .5), y(Number(row[s.dataKey]) || 0)]);
         out += `<polyline points="${pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')}" fill="none" stroke="${color(s, si)}" stroke-width="2"/>`;
         if (rows.length <= 40) out += pts.map(([a, b]) => `<circle cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" r="3" fill="${color(s, si)}"/>`).join('');
       } else {
-        const group = band * .7, w = group / series.length;
-        rows.forEach((row, i) => {const v = Number(row[s.dataKey]) || 0, top = y(Math.max(v, 0)), bottom = y(Math.min(v, 0));out += `<rect x="${(L + band * i + (band - group) / 2 + w * si).toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(1, w - 2).toFixed(1)}" height="${Math.max(1, bottom - top).toFixed(1)}" rx="2" fill="${color(s, si)}"/>`;});
+        const group = band * .7, w = group / Math.max(1,bars.length), slot=bars.indexOf(s);
+        rows.forEach((row, i) => {const v = Number(row[s.dataKey]) || 0, top = y(Math.max(v, 0)), bottom = y(Math.min(v, 0));out += `<rect x="${(L + band * i + (band - group) / 2 + w * slot).toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(1, w - 2).toFixed(1)}" height="${Math.max(1, bottom - top).toFixed(1)}" rx="2" fill="${color(s, si)}"/>`;});
       }
-      out += `<rect x="${L + si * 120}" y="6" width="10" height="10" rx="2" fill="${color(s, si)}"/><text x="${L + si * 120 + 16}" y="15" fill="#0d0d0d">${escapeHtml(s.label || s.dataKey)}</text>`;
     });
-    return svg(out);
+    return figure(svg(out),series.map((s,i)=>item(s.label||s.dataKey,color(s,i))).join(''));
   }
   // Well-formed XHTML, so it can be embedded in an SVG foreignObject.
   // opts.live (the HTML export): working controls, real links and images, MathML formulas;
   // see liveHtml below. Without opts the output is unchanged (card images).
   function toHtml(tree, opts = {}) {
-    const live = opts.live ? liveHtml(opts) : null,style=p=>boxStyle(p,!!opts.live);
+    const live = opts.live ? liveHtml(opts) : null,style=p=>boxStyle(p,!!(opts.live||opts.presentation));
     const textOnly=node=>typeof node==='string'||typeof node==='number'||node==null||Array.isArray(node)&&node.every(textOnly)||
       !!node&&['text','bold','italic','strike','strikethrough','underline','code','link','Fragment','span','caption'].includes(node.type)&&!Object.keys(node.props?.__on||{}).length&&(node.children||[]).every(textOnly);
     function arrowField(value,path,node=true){
@@ -1055,9 +1087,11 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
           if(!ctx.inline&&arrowWrapper(node.children))return arrowMarkup(arrowField(p.pagecraftArrowText??flowArrow(node.children),path),p,path);
           // An empty box is a bar segment or swatch: fill the row's height.
           const fill = !(node.children || []).some(c => c != null && c !== false && c !== '') && p.height == null && p.size == null ? ' data-fill="1"' : '';
-          return `<div class="${node.type}"${fill}${style(p)}>${kids({...ctx, inline:false, inRow:node.type==='row'||(node.type==='box'&&p.direction==='row')})}</div>`;
+          const peers=(node.children||[]).filter(c=>c!=null&&c!==false&&c!==true&&!(typeof c==='string'&&!c.trim()));
+          const columns=(node.type==='row'||(node.type==='box'&&p.direction==='row'))&&peers.length>=2&&peers.every(c=>['box','col','card'].includes(c.type)&&(c.children||[]).length>0);
+          return `<div class="${node.type}${columns?' pc-columns':''}"${fill}${style(p)}>${kids({...ctx, inline:false, inRow:node.type==='row'||(node.type==='box'&&p.direction==='row')})}</div>`;
         }
-        case 'table': return `<table class="tbl"><tbody>${kids({...ctx, table:'rows'})}</tbody></table>`;
+        case 'table': return `<div class="dil-table-scroll"><table class="tbl"><tbody>${kids({...ctx, table:'rows'})}</tbody></table></div>`;
         case 'table-row': return `<tr>${kids({...ctx, table:'cells'})}</tr>`;
         case 'table-cell': {const tag = p.header ? 'th' : 'td', cols = Math.floor(Number(p.colSpan)), align = p.align === 'end' || p.align === 'right' ? 'right' : p.align === 'center' ? 'center' : null;return `<${tag}${cols > 1 ? ` colspan="${Math.min(12, cols)}"` : ''}${align ? ` style="text-align:${align}"` : ''}>${kids({...ctx, inline:false, table:null})}</${tag}>`;}
         case 'list': {
@@ -1113,7 +1147,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
           if (ctx.table === 'cells') return `<td>${escapeHtml([...line, ...lists.flat()].join(sep))}${kids({...ctx, table:null})}</td>`;
           if (ctx.inline) {const words = [...line, ...lists.flat()].join(sep), rest = inline();return escapeHtml(words) + (words && rest ? sep : '') + rest;}
           const head = (line.length ? `<p class="t">${escapeHtml(line.join(sep))}</p>` : '') + lists.map(l => `<ul class="lst">${l.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`).join('');
-          return `<div>${head}${kids({...ctx, table:null})}</div>`;
+          return `<div class="dil-unknown"${style(p)}>${head}${kids({...ctx, table:null})}</div>`;
         }
       }
     }
@@ -1184,7 +1218,80 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
       }
     };
   }
-  const cardCss = () => CARD_CSS.replace('__CJK__', fonts());
+  // Scoped to exported DIL. Native local HTML never loads this stylesheet.
+  const PRESENTATION_CSS = `
+.dil-root{container-type:inline-size;--pc-panel:#fff;--pc-subpanel:#f5f7fa;--pc-stroke:#e1e7ee;--pc-ink:#1e2937;--pc-quiet:#536276;--pc-accent:#245c90;--pc-tag:#edf0f5;color:var(--pc-ink);font-size:15px;line-height:1.62}
+.dil-root .card{gap:14px;padding:18px 20px;border:1px solid var(--pc-stroke);border-radius:16px;background:var(--pc-panel);min-width:0}
+.dil-root .card .card{padding:13px 15px;border-radius:12px}
+.dil-root :is(.row,.grid,.box.dir-row){gap:10px}
+.dil-root :is(.row,.box.dir-row)>:is(.box,.card,.grid-item){min-width:0}
+.dil-root .pc-columns{align-items:stretch}
+.dil-root .pc-columns>:is(.box,.card):not([style*="width:"]){flex:1 1 0}
+.dil-root .pc-columns>.box[style*="background:"]{border-radius:12px}
+.dil-root .card>.hr{margin-block:5px;border-top-color:var(--pc-stroke)}
+.dil-root .box>p.t+p.t{margin-top:6px}
+.dil-root .box>.title+:is(.caption,p.t){margin-top:4px}
+.dil-root .title{letter-spacing:0;font-weight:650}
+.dil-root .caption{color:var(--pc-quiet);line-height:1.55}
+.dil-root .lst{line-height:1.64;padding-inline-start:1.45em}
+.dil-root .lst>li+li{margin-top:5px}
+.dil-root :is(.badge,.cite){min-height:20px;align-items:center;height:auto;max-width:100%;white-space:normal}
+.dil-root .box>.badge{align-self:flex-start;width:fit-content}
+.dil-root :is(.b-default,.cite){background:var(--pc-tag);color:var(--pc-quiet)}
+.dil-root :is(.c-secondary,.c-muted,.c-tertiary,.c-subtle){color:var(--pc-quiet)}
+.dil-root :is(.c-accent,.c-info,.link){color:var(--pc-accent)}
+.dil-root :is(.c-success,.c-positive){color:var(--pc-good,#196747)}
+.dil-root :is(.c-danger,.c-negative,.c-error){color:var(--pc-bad,#a73145)}
+.dil-root .c-warning{color:var(--pc-warn,#8b510a)}
+.dil-root .codeblk{background:var(--pc-subpanel);color:var(--pc-ink)}
+.dil-root .dil-table-scroll{overflow-x:auto;max-width:100%;scrollbar-width:thin}
+.dil-root .tbl{font-size:14px;line-height:1.55}
+.dil-root .tbl :is(th,td){border-bottom-color:var(--pc-stroke);padding:9px 12px 9px 8px}
+.dil-root .tbl th{background:var(--pc-subpanel)}
+.dil-root .pc-chart{margin:6px 0;min-width:0;max-width:100%;color:var(--pc-quiet)}
+.dil-root .pc-chart-plot{min-width:0;max-width:100%;overflow:auto}
+.dil-root .pc-chart.pie{display:flex;gap:16px;align-items:center}
+.dil-root .pc-chart.pie .pc-chart-plot{flex:0 1 44%}
+.dil-root .pc-chart-legend{display:flex;flex-wrap:wrap;gap:5px 14px;margin:9px 0 2px;padding:0;list-style:none;font-size:12px;line-height:1.5;color:var(--pc-ink)}
+.dil-root .pc-chart.pie .pc-chart-legend{display:grid;flex:1;min-width:0}
+.dil-root .pc-chart-legend li{display:flex;align-items:baseline;gap:6px;max-width:100%}
+.dil-root .pc-chart-chip{width:9px;height:9px;border-radius:2px;flex:0 0 9px}
+.dil-root .dil-unknown{border-left:2px solid var(--pc-stroke);padding-inline-start:10px}
+@container (max-width:520px){
+ .dil-root .card{padding:13px;gap:12px}
+ .dil-root .pc-columns{flex-direction:column;align-items:stretch}
+ .dil-root .pc-columns>:is(.box,.card){flex:0 1 auto;max-width:100%}
+ .dil-root .grid:has(>.grid-item~.grid-item){grid-template-columns:minmax(0,1fr)!important}
+ .dil-root .grid:has(>.grid-item~.grid-item)>.grid-item{grid-column:auto!important}
+ .dil-root .tbl td{max-width:23em;overflow-wrap:anywhere}
+ .dil-root .pc-chart.pie{display:block}.dil-root .pc-chart.pie svg{max-width:220px;margin:auto}
+}
+`;
+  function presentationDarkCss(scope) {
+    const card=scope+' .dil-root';
+    return darkDetailCss(scope)+'\n'+card+'{--pc-panel:#202833;--pc-subpanel:#252f3d;--pc-stroke:#3a4658;--pc-ink:#edf2f8;--pc-quiet:#b8c4d3;--pc-accent:#9fcaff;--pc-tag:#313e50;--pc-good:#90ddb5;--pc-bad:#ffadba;--pc-warn:#f4c887;--pc-badge-good:#90ddb5;--pc-badge-bad:#ffadba;--pc-badge-warn:#f4c887;--pc-badge-info:#9fcaff;color:var(--pc-ink);background:#171b22}'
+      +card+'.live{background:transparent}'
+      +card+' .card{color:var(--pc-ink);background:var(--pc-panel);border-color:var(--pc-stroke)}'
+      +card+' :is(.caption,.bq,.chart-data,.c-secondary,.c-muted,.c-tertiary,.c-subtle){color:var(--pc-quiet)}'
+      +card+' :is(.c-accent,.c-info,.link){color:var(--pc-accent)}'
+      +card+' :is(.c-success,.c-positive){color:var(--pc-good)}'
+      +card+' :is(.c-danger,.c-negative,.c-error){color:var(--pc-bad)}'
+      +card+' .c-warning{color:var(--pc-warn)}'
+      +card+' :is(.b-default,.cite){color:var(--pc-quiet);background:var(--pc-tag)}'
+      +card+' :is(.b-success,.b-positive){color:var(--pc-badge-good);background:var(--dil-status-success)}'
+      +card+' :is(.b-danger,.b-negative,.b-error){color:var(--pc-badge-bad);background:var(--dil-status-danger)}'
+      +card+' .b-warning{color:var(--pc-badge-warn);background:var(--dil-status-warning)}'
+      +card+' :is(.b-info,.b-accent){color:var(--pc-badge-info);background:var(--dil-status-info)}'
+      +card+' :is(.codeblk,.input,.select,.img-ph,.widget){color:var(--pc-ink);background:var(--pc-subpanel);border-color:var(--pc-stroke)}'
+      +card+' :is(.hr,.bq,.tbl th,.tbl td){border-color:var(--pc-stroke)}'
+      +card+' .tbl th{background:var(--pc-subpanel)}'
+      +card+' .seg-opt{color:var(--pc-quiet)}'+card+' .seg-opt.on{color:var(--pc-ink);background:var(--pc-tag)}'
+      +card+' :is(.cb-box,.rb){border-color:var(--pc-quiet)}'
+      +card+' :is(.cb-box,.rb).on{border-color:var(--pc-accent);background:var(--pc-accent);color:#17212e}'
+      +card+' .rb-dot{background:#17212e}';
+  }
+  const cardCss = () => CARD_CSS.replace('__CJK__', fonts())+PRESENTATION_CSS;
+  const presentationOf=(input={})=>({revision:1,theme:input?.theme==='dark'?'dark':'light',width:Number.isFinite(input?.width)?Math.max(320,Math.min(1050,Math.round(input.width))):700});
   // Styles for the live components above, added to the card styles in the HTML export.
   const DARK_THEME_CSS = "html,body{background:#171b22!important;color:#edf0f4}.dil-root{color:#edf0f4;background:#171b22}.dil-root .card{background:#202630;color:#edf0f4;border-color:#3b424d}.dil-root .caption,.dil-root .bq,.dil-root .chart-data,.dil-root .c-secondary,.dil-root .c-tertiary{color:#aab3bf}.dil-root .tbl th,.dil-root .tbl td{border-color:#3b424d}.dil-root .badge,.dil-root .cite,.dil-root code,.dil-root .codeblk{background:#2b323d;color:#e7ebf0}.dil-root .select,.dil-root .input{background:#252c36;color:#edf0f4;border-color:#454e5b}.dil-root .btn{background:#edf0f4;color:#171b22}.dil-root .btn-secondary{background:#343d49;color:#edf0f4}.dil-root .btn-outline{background:transparent;color:#edf0f4;border-color:#596575}.dil-root .btn-ghost{background:transparent;color:#edf0f4}.dil-root .slider{background:#353d48}.dil-root .slider-thumb{background:#edf0f4;border-color:#596575}.dil-root .seg-opt{color:#b8c0ca}.dil-root .seg-opt.on{background:#3a4350;color:#fff}.dil-root .cb-box.on,.dil-root .rb.on{background:#edf0f4;border-color:#edf0f4}.dil-root .rb-dot{background:#171b22}.dil-root .img-ph,.dil-root .widget{background:#252c36;border-color:#596575;color:#c3cbd5}.dil-root a.link{color:#8ab4f8}"+darkDetailCss('html');
   const LIVE_CSS = `.dil-root.live{width:auto;padding:0;background:transparent}
@@ -1448,15 +1555,16 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
       }, {get:(target, key) => key in target ? target[key] : (...args) => typeof args[0] === 'string' ? toast(t('dil.wouldRun', String(key))) : undefined})};
     const toast = text => {const t = doc.createElement('div');t.className = 'dil-toast';t.setAttribute('role', 'status');t.textContent = text;doc.querySelectorAll('.dil-toast').forEach(n => n.remove());doc.body.append(t);win.setTimeout(() => t.remove(), 3000);};
     const listEditCss='\n[data-dil-edit-list]{outline:none}[data-dil-edit-list]:focus{outline:1px solid #86a9d8;outline-offset:3px}[data-dil-edit-list]>li{position:relative;padding-right:30px}.dil-list-remove{position:absolute;right:2px;top:0;border:0;border-radius:4px;background:transparent;color:inherit;cursor:pointer;opacity:0;font:16px/1.2 system-ui;padding:1px 4px}.dil-list-remove:focus-visible,[data-dil-edit-list]>li:hover>.dil-list-remove{opacity:1}';
-    const style = doc.createElement('style');style.id='chat-export-dil-style';style.textContent = cardCss()+'\n'+LIVE_CSS+(init.theme==='dark'?'\n'+DARK_THEME_CSS:'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');doc.head.append(style);
+    const style = doc.createElement('style');style.id='chat-export-dil-style';style.textContent = cardCss()+'\n'+LIVE_CSS+(init.theme==='dark'?'\n'+DARK_THEME_CSS+presentationDarkCss('html[data-theme="dark"]'):'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');doc.head.append(style);
     const root = doc.getElementById('root') || doc.body.appendChild(doc.createElement('div'));
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
     const opts = {live:true, diagram:key=>init.diagrams?.[init.theme==='dark'?'dark':'light']?.[key],
       canEditDiagram:key=>init.editableDiagrams?.includes(key),editorGraphLabel:init.text?.editorGraphEdit, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
+    doc.documentElement.dataset.theme=init.theme==='dark'?'dark':'light';
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
-    function applyTheme(theme){const value=theme==='dark'?'dark':'light';init.theme=value;doc.documentElement.style.colorScheme=value;doc.documentElement.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.color=value==='dark'?'#edf0f4':'';style.textContent=cardCss()+'\n'+LIVE_CSS+(value==='dark'?'\n'+DARK_THEME_CSS:'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');for(const frame of appFrames())frame.contentWindow?.postMessage({type:'ab:theme',theme:value},'*');}
+    function applyTheme(theme){const value=theme==='dark'?'dark':'light';init.theme=value;doc.documentElement.dataset.theme=value;doc.documentElement.style.colorScheme=value;doc.documentElement.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.color=value==='dark'?'#edf0f4':'';style.textContent=cardCss()+'\n'+LIVE_CSS+(value==='dark'?'\n'+DARK_THEME_CSS+presentationDarkCss('html[data-theme="dark"]'):'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');for(const frame of appFrames())frame.contentWindow?.postMessage({type:'ab:theme',theme:value},'*');}
     function postBindings(only) {
       for (const f of only ? [only] : appFrames()) {
         const id = f.getAttribute('data-invocation');if (!binds.has(id)) continue;
@@ -1789,12 +1897,14 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
   }
   // Browser only (sandbox page): lays the card out offscreen and rasterizes it
   // through an SVG foreignObject. The ChatGPT page is never scrolled or captured.
-  async function snapshotPng(tree, doc, {scale = 2, waitFonts = true, diagrams} = {}) {
+  async function snapshotPng(tree, doc, {scale = 2, waitFonts = true, diagrams, presentation} = {}) {
     const now = () => doc.defaultView.performance.now(), started = now();
-    const html = `<div class="dil-root">${toHtml(tree,{diagram:source=>diagrams?.[source],diagramSource:false})}</div>`;
+    const view=presentationOf(presentation),widthCss='width:'+view.width+'px';
+    const css=cardCss()+(view.theme==='dark'?presentationDarkCss('[data-pc-theme="dark"]'):'');
+    const html='<div data-pc-theme="'+view.theme+'"><div class="dil-root" style="'+widthCss+'">'+toHtml(tree,{diagram:key=>diagrams?.[key],diagramSource:false,presentation:view})+'</div></div>';
     const host = doc.createElement('div');
-    host.style.cssText = 'position:absolute;left:0;top:0;width:720px';
-    host.innerHTML = `<style>${cardCss()}</style>${html}`;
+    host.style.cssText = 'position:absolute;left:0;top:0;'+widthCss;
+    host.innerHTML = `<style>${css}</style>${html}`;
     doc.body.append(host);
     try {
       if (waitFonts) await doc.fonts?.ready;
@@ -1806,9 +1916,9 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
       const right = Math.max(0, ...[...rootNode.children].map(child => child.getBoundingClientRect().right - rect.left));
       // A background tab may not lay the frame out at all; never emit a blank image.
       if (!(rect.width > 0 && rect.height > 0)) throw Error(t('dil.e.layout'));
-      const width = Math.min(Math.ceil(rect.width), Math.ceil(right) + 10), height = Math.ceil(rect.height);
+      const width = Math.min(Math.ceil(rect.width), Math.ceil(right-rect.left) + 10), height = Math.ceil(rect.height);
       const laidOut = now();
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${cardCss()}</style>${html}</div></foreignObject></svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${css}</style>${html}</div></foreignObject></svg>`;
       // onload rather than image.decode(): decode() waits for a rendering
       // opportunity, which an embedded frame on a busy page may not get soon.
       const image = new doc.defaultView.Image();
@@ -1820,7 +1930,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
       const canvas = doc.createElement('canvas');
       canvas.width = width * scale;canvas.height = height * scale;
       const ctx = canvas.getContext('2d');
-      ctx.scale(scale, scale);ctx.fillStyle = '#fff';ctx.fillRect(0, 0, width, height);ctx.drawImage(image, 0, 0);
+      ctx.scale(scale, scale);ctx.fillStyle = view.theme==='dark'?'#171b22':'#fff';ctx.fillRect(0, 0, width, height);ctx.drawImage(image, 0, 0);
       const drawn = now();
       // Synchronous encode: canvas.toBlob() waits for browser idle time, which a
       // busy page such as chatgpt.com rarely gives (seen: several seconds).
@@ -1989,7 +2099,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     };
     const evaluateRemote = async dil => (await request('dil:evaluate', dil)).tree;
     // Returns {segments:[{kind:'md',tree} | {kind:'card',tree,png,width,height}], timings}.
-    evaluateRemote.snapshot = dil => request('dil:snapshot', dil);
+    evaluateRemote.snapshot = (dil,presentation) => request('dil:snapshot',dil,{presentation:presentationOf(presentation)});
     // Loads fonts and draws a tiny card once, while the conversation is still being read.
     evaluateRemote.warmup = () => request('dil:warmup', null);
     // Returns {png, width, height} for one AppBlock, drawn after it has run briefly.
@@ -2001,7 +2111,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
   const api = {evaluate, mermaidSource, cardDiagramSources, cardDiagramEntries, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
-    LIVE_CSS, darkDetailCss, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, applyVisualEdits, cardPath, source:() => `(${dilRenderModule})(globalThis);`};
+    LIVE_CSS, darkDetailCss, presentationDarkCss, presentationOf, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, applyVisualEdits, cardPath, source:() => `(${dilRenderModule})(globalThis);`};
   root.ChatExportDilRender = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

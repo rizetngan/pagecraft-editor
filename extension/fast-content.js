@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.6.7';
+  const version='1.7.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -93,7 +93,7 @@ ${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>
   // What the fallback text leaves out, folded under it: quizzes and images from the card data, then the card's other words.
   const rescueMd=r=>{if(!r)return null;const body=[r.tree?cardMd(r.tree).trim():'',r.words.map(w=>`- ${w}`).join('\n')].filter(Boolean).join('\n\n');return body?`> [!note]- ${t('md.rescued')}\n${body.split('\n').map(l=>l?`> ${l}`:'>').join('\n')}`:null;};
   const cardMd=tree=>dilRender.toMarkdown(tree,{widget:id=>`\u0000APPBLOCK:${id}\u0000`});
-  function applySnapshot(m,result){m.segments=result.segments.map(s=>({kind:s.kind,tree:s.tree,md:cardMd(s.tree),png:s.png,width:s.width,height:s.height,error:s.error,list:s.kind==='card'?pictureListOf(s.tree):null,looseList:s.kind==='card'?pictureListOf(s.tree,true):null}));m.staticMd=m.segments.map(s=>s.md).filter(Boolean).join('\n\n');m.variants=result.variants||[];m.unknownComponents=dilRender?.unknownComponents?.(m.segments.map(s=>s.tree))||[];}
+  function applySnapshot(m,result){m.cardPresentation=result.presentation??null;m.segments=result.segments.map(s=>({kind:s.kind,tree:s.tree,md:cardMd(s.tree),png:s.png,width:s.width,height:s.height,error:s.error,list:s.kind==='card'?pictureListOf(s.tree):null,looseList:s.kind==='card'?pictureListOf(s.tree,true):null}));m.staticMd=m.segments.map(s=>s.md).filter(Boolean).join('\n\n');m.variants=result.variants||[];m.unknownComponents=dilRender?.unknownComponents?.(m.segments.map(s=>s.tree))||[];}
   // A card drawn while the tab is in the background has no layout and no picture. Those cards are
   // drawn again, one message at a time, when the tab is visible again and before an export that uses
   // card pictures. A new result is kept only if it has more pictures; a card that keeps failing is tried three times.
@@ -805,21 +805,33 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // 整段对话导出为 HTML: the archive pass above, then html-export.js lays out the page. Card
   // segments stay tokens, which the page replaces with working cards.
   const htmlSegments=m=>m.segments.map((s,i)=>s.kind==='card'?`\u0000CARD:${i}\u0000`:s.md).filter(Boolean).join('\n\n');
-  async function refreshEditedUi(items,assets,strict=false,refreshDiagrams=false){
-    const dirty=items.filter(item=>item.dil?.code&&(item.editorUiDirty||(refreshDiagrams&&dilRender.cardDiagramSources((item.segments||[]).filter(s=>s.kind==='card').map(s=>s.tree)).length)));
+  async function refreshEditedUi(items,assets,strict=false,presentation=null){
+    const samePresentation=item=>item.cardPresentation?.revision===presentation?.revision&&item.cardPresentation?.theme===presentation?.theme&&item.cardPresentation?.width===presentation?.width;
+    const dirty=items.filter(item=>item.dil?.code&&(item.editorUiDirty||(presentation&&(item.segments||[]).some(s=>s.kind==='card')&&!samePresentation(item))));
     if(!dirty.length)return;
     const owned=editorSandbox?null:startSandbox(),evaluator=globalThis.ChatExportDilEvaluate||editorSandbox?.client||owned?.client,snapshotter=globalThis.ChatExportDilSnapshot||evaluator?.snapshot,appBlockPreview=globalThis.ChatExportAppBlockPreview||evaluator?.appblock;
     try{
       if(typeof snapshotter!=='function')throw Error('The isolated UI renderer is unavailable.');
       for(const item of dirty){
         const dil={...item.dil,contentReferences:item.contentReferences,images:item.cardPictures||{}};
-        const result=await snapshotter.call(evaluator,dil);
-        if(result?.error)throw Error(result.error);
-        if(!Array.isArray(result?.segments))throw Error('The edited UI did not return renderable segments.');
+        const changed=item.editorUiDirty,view=presentation||dilRender.presentationOf({theme:'light'});
+        let result;
+        try{
+          result=await snapshotter.call(evaluator,dil,view);
+          if(result?.error)throw Error(result.error);
+          if(!Array.isArray(result?.segments))throw Error('The edited UI did not return renderable segments.');
+        }catch(error){
+          if(changed||!presentation)throw error;
+          // A pre-migration snapshot can have the wrong palette. Keep readable source
+          // and report the missing image rather than silently mixing themes.
+          item.segments=(item.segments||[]).map(s=>s.kind==='card'?{...s,png:null,error:error.message||String(error)}:s);
+          continue;
+        }
+        item.cardPresentation=result.presentation||view;
         const rendered=result.segments.map(segment=>({kind:segment.kind,tree:segment.tree,md:segment.tree?cardMd(segment.tree):'',png:segment.png,width:segment.width,height:segment.height,error:segment.error,list:segment.kind==='card'?pictureListOf(segment.tree):null,looseList:segment.kind==='card'?pictureListOf(segment.tree,true):null}));
         item.segments=(item.editorBlocks||[]).filter(block=>block.kind==='card').map(block=>rendered[block.sourceSegmentIndex]).filter(Boolean);
         item.staticMd=item.segments.map(segment=>segment.md).filter(Boolean).join('\n\n');
-        for(const block of dilRender.appBlocks(item.dil,item.contentReferences)){
+        if(changed)for(const block of dilRender.appBlocks(item.dil,item.contentReferences)){
           try{
             if(typeof appBlockPreview!=='function')continue;const shot=await appBlockPreview.call(evaluator,block);if(!shot?.png)continue;
             const path='assets/appblock-'+safeName(item.id)+'-'+safeName(block.id)+'.png';
@@ -837,7 +849,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const compose=globalThis.ChatExportEditor?.composeHtmlItems;
     if(!compose)throw Error(t('err.editorModule'));
     const htmlItems=compose(draft),assets=[...(draft.assets||[])],warnings=[...(draft.warnings||[])],cards=[],items=[];
-    await refreshEditedUi(htmlItems,assets,true,staticCards);
+    await refreshEditedUi(htmlItems,assets,true,staticCards?dilRender.presentationOf({theme:draft.theme,width:pdf?688:700}):null);
     const baseById=new Map(htmlItems.map(item=>[item.id,item]));
     for(const item of htmlItems){
       const base=baseById.get(item.id)||item,blocks=draft.blocksByMessage?.[item.id]||[];
