@@ -1036,7 +1036,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
           const value=String(p.value??textOf(node.children)).replace(/^\n+|\n+$/g,''),code='<pre class="codeblk"><code>'+escapeHtml(value)+'</code></pre>';
           const source=cardDiagramSource(node),url=source&&opts.diagram?.(source);
           if(typeof url!=='string'||!url.startsWith('data:image/svg+xml;charset=utf-8,'))return code;
-          const img='<img class="dil-diagram-image" alt="Mermaid" src="'+escapeHtml(url)+'">';
+          const img='<img class="dil-diagram-image" alt="Mermaid" src="'+escapeHtml(url)+'"/>';
           return opts.diagramSource===false?img:'<figure class="dil-diagram">'+img+'<details><summary>Mermaid · '+escapeHtml(t('dil.mermaidSource'))+'</summary>'+code+'</details></figure>';
         }
         case 'card': return `<div class="card"${style(p)}>${kids()}</div>`;
