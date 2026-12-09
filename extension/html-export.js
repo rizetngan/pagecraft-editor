@@ -513,7 +513,7 @@ header.top:has(.header-edit-row){position:relative;padding-right:34px}.header-ed
 .md hr{border:0;border-top:1px solid var(--border);margin:28px 0}
 .md code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em;background:#ececec;border-radius:5px;padding:1px 5px}
 .md code.tex{background:#f3f0ff}
-.pc-diagram{margin:0 0 16px}.pc-diagram figure{margin:0 0 8px;text-align:center;overflow:auto}.pc-diagram img{display:inline-block;max-width:100%;height:auto;vertical-align:middle}.pc-diagram summary{cursor:pointer;font-size:0.9em}.pc-diagram details .codeblock{margin-top:6px}@media print{.pc-diagram details{display:none}.pc-diagram img{max-height:86vh;object-fit:contain}}
+.pc-diagram{margin:8px 0 22px}.pc-diagram figure{margin:0;padding:4px 0 10px;text-align:center;overflow:auto}.pc-diagram img{display:inline-block;max-width:100%;height:auto;vertical-align:middle}.pc-diagram summary{cursor:pointer;display:list-item;width:fit-content;max-width:100%;border-radius:6px;padding:4px 7px;font-size:12px;color:var(--muted)}.pc-diagram summary:hover,.pc-diagram summary:focus-visible{background:var(--code);color:var(--text)}.pc-diagram details .codeblock{margin-top:6px}@media print{.pc-diagram details{display:none}.pc-diagram img{max-height:86vh;object-fit:contain}}
 .codeblock{margin:0 0 16px;border-radius:14px;background:var(--code);border:1px solid var(--border);overflow:hidden}
 .code-head{display:flex;justify-content:space-between;align-items:center;padding:6px 14px;font-size:12px;line-height:20px;color:var(--muted);background:#f1f1f1}
 .code-head button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}.code-head button:hover{color:var(--text)}
