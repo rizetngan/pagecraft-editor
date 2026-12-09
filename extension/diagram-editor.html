@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline' 'self'; img-src data:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="diagram-editor.css">
+<div class="toolbar" id="toolbar" role="toolbar">
+ <button id="add">+ <span></span></button><button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button><button id="remove"></button><button id="arrange"></button><button id="fit"></button>
+ <button id="reset"></button>
+ <div class="space"></div><button id="cancel"></button><button id="save" class="primary"></button>
+</div>
+<div id="status" role="status"></div>
+<div id="canvas" aria-label="Diagram"></div>
+<script defer src="diagram-model.js"></script>
+<script defer src="diagram-editor.js"></script>

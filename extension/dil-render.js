@@ -142,6 +142,8 @@
       const target=op.path.reduce((node,index)=>(Array.isArray(node)?node:node?.children)?.[index],root);
       if (op.type==='set-props' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType) && op.props && typeof op.props==='object') {
         target.props=op.replace?plain(op.props):{...(target.props||{}),...plain(op.props)};for(const key of op.remove||[])delete target.props[key];
+      } else if(op.type==='set-arrow-align'&&target&&typeof target==='object'&&flowArrow(target.children)&&['left','center','right'].includes(op.align)){
+        target.props={...(target.props||{}),pagecraftArrowAlign:op.align};
       } else if (op.type==='set-text-node' && op.path.length) {
         const p=parentOf(op.path);if(p&&typeof p.parent.children[p.index]==='string')p.parent.children[p.index]=String(op.value??'');
       } else if (op.type==='set-text' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType)) {
@@ -734,7 +736,7 @@
 .fw-regular{font-weight:400}.fw-medium{font-weight:500}.fw-semibold{font-weight:600}.fw-bold{font-weight:700}
 .c-secondary{color:#5d5d5d}.c-tertiary{color:#8f8f8f}.c-success{color:#2f8f46}.c-danger{color:#e02e2a}.c-warning{color:#d25e28}.c-accent,.c-info{color:#3a83f7}.tnum{font-variant-numeric:tabular-nums}
 .title{font-weight:600}.ts-xs{font-size:12px;line-height:16px}.ts-sm{font-size:14px;line-height:20px}.ts-md{font-size:16px;line-height:26px}.ts-lg{font-size:18px;line-height:28px}.ts-xl{font-size:20px;line-height:28px}.ts-2xl{font-size:24px;line-height:32px}.ts-3xl{font-size:30px;line-height:38px}
-.caption{font-size:14px;line-height:18px;color:#5d5d5d}.flow-arrow{display:block;width:100%;margin:0;padding:5px 0;text-align:center;line-height:1.2;color:#5d5d5d}
+.caption{font-size:14px;line-height:18px;color:#5d5d5d}.flow-arrow{display:block;width:100%;margin:0;padding:5px 0;text-align:center;line-height:1.2;color:#5d5d5d}.pc-arrow{position:relative}.pc-arrow details{position:absolute;display:inline-block;left:calc(50% + 14px);top:1px;z-index:2;font-size:11px;white-space:nowrap;text-align:left}.pc-arrow summary{list-style:none;cursor:pointer;border:1px solid currentColor;border-radius:5px;background:Canvas;color:CanvasText;padding:2px 4px;opacity:.55}.pc-arrow details:hover summary,.pc-arrow details[open] summary{opacity:1}.pc-arrow summary::-webkit-details-marker{display:none}.pc-arrow select{position:absolute;top:100%;left:0;color:CanvasText;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:2px}
 .cb{display:flex;align-items:center;gap:8px}.cb-box{flex:none;width:16px;height:16px;border:1.5px solid #8f8f8f;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:1;color:#fff}.cb-box.on{background:#0d0d0d;border-color:#0d0d0d}
 .radios{display:flex;flex-direction:column;gap:8px}.radios.dir-row{flex-direction:row;flex-wrap:wrap;gap:16px}.rb{flex:none;width:16px;height:16px;border:1.5px solid #8f8f8f;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}.rb.on{border-color:#0d0d0d}.rb-dot{width:8px;height:8px;border-radius:50%;background:#0d0d0d}
 .hr{border:0;border-top:1px solid rgba(13,13,13,.1);margin:4px 0;width:100%}
@@ -931,6 +933,17 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
     const live = opts.live ? liveHtml(opts) : null,style=p=>boxStyle(p,!!opts.live);
     const textOnly=node=>typeof node==='string'||typeof node==='number'||node==null||Array.isArray(node)&&node.every(textOnly)||
       !!node&&['text','bold','italic','strike','strikethrough','underline','code','link','Fragment','span','caption'].includes(node.type)&&!Object.keys(node.props?.__on||{}).length&&(node.children||[]).every(textOnly);
+    function arrowMarkup(body,p,path,extra=''){
+      const align=['left','right'].includes(p.pagecraftArrowAlign)?p.pagecraftArrowAlign:'center';
+      const labels=opts.editorArrow||{};
+      const controls=!opts.editorPreview?'':'<details contenteditable="false"><summary aria-label="'+escapeHtml(labels.menu||'Arrow alignment')+'" title="'+escapeHtml(labels.menu||'Arrow alignment')+'">↔</summary><select aria-label="'+escapeHtml(labels.menu||'Arrow alignment')+'" data-pc-arrow="'+escapeHtml(JSON.stringify(path))+'">'+[['left','Left'],['center','Center'],['right','Right']].map(([key,name])=>'<option value="'+key+'"'+(align===key?' selected="selected"':'')+'>'+escapeHtml(labels[key]||name)+'</option>').join('')+'</select></details>';
+      if(!opts.editorPreview&&extra){
+        const override=p.pagecraftArrowAlign?{...p,textAlign:align}:Object.fromEntries(Object.entries(p).filter(([k])=>k!=='textAlign'));
+        return '<p class="'+extra+' flow-arrow"'+textStyle(override)+'>'+body+'</p>';
+      }
+      return '<div class="flow-arrow pc-arrow '+extra+'" style="text-align:'+align+'">'+body+controls+'</div>';
+    }
+    function arrowWrapper(kids){const a=Array.isArray(kids)?kids:[];return a.some(k=>typeof k==='string'?k.trim():(k?.type==='icon'||k?.type==='Fragment'))&&flowArrow(a);}
     function walk(node, ctx = {}) {
       const path=Array.isArray(ctx.path)?ctx.path:(Array.isArray(opts.pathPrefix)?opts.pathPrefix:[]);
       if (node == null || node === false || node === true) return '';
@@ -963,7 +976,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         case 'flow': return `<div class="grid flow"${style({columns:2, ...p})}>${kids({...ctx, inline:false})}</div>`;
         case 'flow-item': return `<div class="grid-item"${style(p)}>${kids({...ctx, inline:false})}</div>`;
         case 'spacer': return '<div style="flex:1 1 auto"></div>';
-        case 'col': return `<div class="box"${style(p)}>${kids({...ctx, inline:false})}</div>`;
+        case 'col': return arrowWrapper(node.children)?arrowMarkup(kids({...ctx,inline:true}),p,path):`<div class="box"${style(p)}>${kids({...ctx, inline:false})}</div>`;
         // A form with direction:"row" keeps its input and submit button on one line.
         case 'form': return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${style(p)}>${kids({...ctx, inline:false})}</div>`;
         // A clickable panel (a folding section's header) is a box; direction:"row" keeps its title and chevron on one line.
@@ -973,8 +986,8 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         case 'writing-block': return `<pre class="codeblk">${escapeHtml(String(p.value ?? '').trim())}</pre>`;
         case 'math': return p.block ? `<div class="math math-block">${texHtml(p.value ?? '')}</div>` : `<span class="math">${texHtml(p.value ?? '')}${inline()}</span>`;
         case 'title': return `<div class="${textClasses(p, 'title')}"${textStyle(p)}>${inline()}</div>`;
-        case 'text': {const body = p.highlight ? `<mark>${inline()}</mark>` : inline();const arrow = !ctx.inline && !p.inline && flowArrow(node.children) ? ' flow-arrow' : '';return ctx.inline || p.inline ? `<span class="${textClasses(p, 't')}"${textStyle(p)}>${body}</span>` : `<p class="${textClasses(p, 't')}${arrow}"${textStyle(p)}>${body}</p>`;}
-        case 'caption': return ctx.inline ? `<span class="caption">${inline()}</span>` : `<p class="caption${flowArrow(node.children) ? ' flow-arrow' : ''}"${textStyle(p)}>${inline()}</p>`;
+        case 'text': {const body = p.highlight ? `<mark>${inline()}</mark>` : inline();if(!ctx.inline&&!p.inline&&flowArrow(node.children))return arrowMarkup(body,p,path,textClasses(p,'t'));return ctx.inline || p.inline ? `<span class="${textClasses(p, 't')}"${textStyle(p)}>${body}</span>` : `<p class="${textClasses(p, 't')}"${textStyle(p)}>${body}</p>`;}
+        case 'caption': return ctx.inline ? `<span class="caption">${inline()}</span>` : flowArrow(node.children)?arrowMarkup(inline(),p,path,'caption'):`<p class="caption"${textStyle(p)}>${inline()}</p>`;
         case 'checkbox': return `<div class="cb"><span class="cb-box${p.checked ? ' on' : ''}">${p.checked ? '✓' : ''}</span><span>${inline()}</span></div>`;
         case 'radio-group': return `<div class="radios${p.direction === 'row' ? ' dir-row' : ''}">${kids({...ctx, radio:String(p.value ?? '')})}</div>`;
         case 'radio': {const on = ctx.radio !== undefined && String(p.value) === ctx.radio;return `<div class="cb"><span class="rb${on ? ' on' : ''}">${on ? '<span class="rb-dot"></span>' : ''}</span><span>${inline()}</span></div>`;}
@@ -982,6 +995,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         case 'code-block': return `<pre class="codeblk"><code>${escapeHtml(String(p.value ?? '').replace(/^\n+|\n+$/g, ''))}</code></pre>`;
         case 'card': return `<div class="card"${style(p)}>${kids()}</div>`;
         case 'box': case 'row': case 'grid': case 'grid-item': {
+          if(!ctx.inline&&arrowWrapper(node.children))return arrowMarkup(kids({...ctx,inline:true}),p,path);
           // An empty box is a bar segment or swatch: fill the row's height.
           const fill = !(node.children || []).some(c => c != null && c !== false && c !== '') && p.height == null && p.size == null ? ' data-fill="1"' : '';
           return `<div class="${node.type}"${fill}${style(p)}>${kids({...ctx, inline:false})}</div>`;
@@ -1379,7 +1393,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
-    const opts = {live:true, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
+    const opts = {live:true, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
     function applyTheme(theme){const value=theme==='dark'?'dark':'light';init.theme=value;doc.documentElement.style.colorScheme=value;doc.documentElement.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.color=value==='dark'?'#edf0f4':'';style.textContent=cardCss()+'\n'+LIVE_CSS+(value==='dark'?'\n'+DARK_THEME_CSS:'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');for(const frame of appFrames())frame.contentWindow?.postMessage({type:'ab:theme',theme:value},'*');}
     function postBindings(only) {
@@ -1419,6 +1433,15 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
       fire(el, el.hasAttribute('data-value') ? valueOf(el) : undefined);
     });
     if(init.editorPreview){
+      root.addEventListener('change',e=>{
+        const field=e.target.closest?.('[data-pc-arrow]');if(!field||!['left','center','right'].includes(field.value))return;
+        e.stopPropagation();let path;try{path=JSON.parse(field.dataset.pcArrow);}catch{return;}
+        const op={type:'set-arrow-align',path,align:field.value};
+        (init.dil.visualEdits||=[]).push(op);
+        field.closest('.pc-arrow').style.textAlign=field.value;
+        field.closest('details').open=false;
+        send({type:'dil:arrow-align',path,align:field.value});
+      });
       const listSessions=new WeakMap();let serial=0;
       const listText=li=>{
         const copy=li.cloneNode(true);copy.querySelectorAll('[data-dil-remove-list-item]').forEach(button=>button.remove());

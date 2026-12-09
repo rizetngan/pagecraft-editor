@@ -1,5 +1,10 @@
 // 日本語
 (globalThis.ChatExportLocales ||= {}).ja = {
+  'editor.graphEdit': '図を編集',
+  'editor.arrowAlign': '矢印の配置',
+  'editor.arrowLeft': '左',
+  'editor.arrowCenter': '中央',
+  'editor.arrowRight': '右',
   'kind.md.name': 'Markdown（テキストのみ）',
   'kind.md.verb': 'Markdown（テキストのみ）をエクスポート',
   'kind.md.short': 'MD テキスト',

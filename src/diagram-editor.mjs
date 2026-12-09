@@ -1,0 +1,120 @@
+import {Graph, Snapline, Selection, History, Point} from '@antv/x6';
+
+const model=globalThis.PageCraftGraph, $=id=>document.getElementById(id);
+let graph=null, dir='TB', p, saved=false, serial=0, selectedEdge=null, initial, original, txt;
+const words={
+ en:{add:'Node',remove:'Delete',arrange:'Auto layout',fit:'Fit',reset:'Restore original',cancel:'Cancel',save:'Apply',new:'New node',undo:'Undo',redo:'Redo',hint:'Double-click to edit text. Drag a node or connect two ports. Select a line to move its bends.',label:'Node text',error:'Could not read the diagram.'},
+ zh:{add:'新增节点',remove:'删除',arrange:'自动排版',fit:'适合画布',reset:'恢复原图',cancel:'取消',save:'应用修改',new:'新节点',undo:'撤销',redo:'重做',hint:'双击改文字，拖动节点调整位置，从节点边缘拉线。选中连线可调整拐点和端点。',label:'节点文字',error:'无法读取关系图。'},
+};
+function post(type,data={}){window.parent.postMessage({type,...data},'*');}
+Graph.registerRouter('pagecraft-elbow', (vertices,_options,view)=>{
+ if(vertices.length)return vertices;
+ const a=view.sourceAnchor,b=view.targetAnchor,edge=view.cell,from=edge.getSource().port,to=edge.getTarget().port;
+ return model.elbows(from,to,a,b).map(({x,y})=>new Point(x,y));
+},true);
+function terminal(e, port){const side=e?.port||port;return {cell:e?.cell,port:side};}
+function snapshot(){
+ const nodes=graph.getNodes().map(v=>({id:v.id,label:v.getData()?.label??'',shape:v.getData()?.shape,...v.getPosition(),w:v.getSize().width,h:v.getSize().height}));
+ const ids=new Set(nodes.map(v=>v.id));
+ const edges=graph.getEdges().flatMap(e=>{
+  const a=e.getSource(), b=e.getTarget();if(!ids.has(a.cell)||!ids.has(b.cell)||a.cell===b.cell)return [];
+  const info=e.getData()||{};
+  return [{id:e.id,source:a.cell,target:b.cell,from:a.port,to:b.port,label:info.label??'',style:info.style??'normal',vertices:e.getVertices()}];
+ });
+ return model.clean({dir,nodes,edges});
+}
+function next(prefix){let id;do{id=prefix+(++serial);}while(graph.getCellById(id));return id;}
+function nodeConfig(v,g){
+ const focus=model.important(g,v.id),wrap=model.labelLines(v.label,v.w).join('\n'),attrs={body:{fill:focus?p.hero:p.node,stroke:focus?p.focus:p.border,strokeWidth:1,rx:v.shape==='pill'?v.h/2:13,ry:v.shape==='pill'?v.h/2:13},
+   label:{text:wrap,fill:p.label,fontSize:14,fontWeight:focus?650:540,lineHeight:20,pointerEvents:'none'}};
+ const groups={},items=[];
+ for(const side of ['top','right','bottom','left']){groups[side]={position:side,attrs:{circle:{r:5,fill:p.surface,stroke:p.focus,strokeWidth:1.5,magnet:true}}};items.push({id:side,group:side});}
+ const shape=v.shape==='circle'?'ellipse':v.shape==='diamond'?'polygon':'rect';
+ if(shape==='polygon')attrs.body.refPoints='0,10 10,0 20,10 10,20';
+ return {id:v.id,shape,x:v.x,y:v.y,width:v.w,height:v.h,attrs,ports:{groups,items},data:{label:v.label,shape:v.shape}};
+}
+function edgeConfig(e){
+ return {id:e.id,source:terminal({cell:e.source,port:e.from}),target:terminal({cell:e.target,port:e.to}),
+  vertices:e.vertices,router:{name:'pagecraft-elbow'}, connector:{name:'rounded',args:{radius:7}},
+  labels:e.label?[{attrs:{label:{text:e.label,fill:p.label,fontSize:12},body:{fill:p.surface,stroke:'none'}}}]:[],
+  attrs:{line:{stroke:p.line,strokeWidth:e.style==='thick'?2.6:1.3,strokeDasharray:e.style==='dashed'?'5 4':null,targetMarker:{name:'block',width:7,height:6,fill:p.line,stroke:p.line}}},
+  data:{label:e.label,style:e.style}};
+}
+function recolor(){
+ const g=snapshot();if(!g)return;
+ for(const v of g.nodes){const el=graph.getCellById(v.id);const hero=model.important(g,v.id);
+  el.attr({body:{fill:hero?p.hero:p.node,stroke:hero?p.focus:p.border},label:{fontWeight:hero?650:540}},{ignoreHistory:true});}
+}
+function useModel(g,resetHistory=false){
+ dir=g.dir;selectedEdge=null;graph.cleanSelection();graph.resetCells([...g.nodes.map(v=>graph.createNode(nodeConfig(v,g))),...g.edges.map(e=>{
+  const cell=graph.createEdge(edgeConfig(e));if(e.vertices.length)cell.setData({pinned:true},{ignoreHistory:true});return cell;
+ })],{ignoreHistory:resetHistory});if(resetHistory)graph.cleanHistory();
+}
+function fitting(){graph.zoomToFit({padding:28,maxScale:1.15});graph.centerContent();}
+function update(){const editable=graph.getSelectedCells().length>0; $('remove').disabled=!editable;$('undo').disabled=!graph.canUndo();$('redo').disabled=!graph.canRedo();}
+function editCell(cell, clientX,clientY){
+ if(document.querySelector('.node-input'))return;
+ const isNode=cell.isNode(), field=document.createElement('textarea');field.className='node-input';field.setAttribute('aria-label',txt.label);field.value=cell.getData()?.label??'';field.maxLength=isNode?300:100;
+ field.style.left=Math.max(8,Math.min(innerWidth-220,clientX-105))+'px';field.style.top=Math.max(6,Math.min(innerHeight-90,clientY))+'px';document.body.append(field);field.focus();field.select();
+ let hidden=false;function finish(cancel){if(hidden)return;hidden=true;const value=field.value.trim();field.remove();if(cancel||value===(cell.getData()?.label??''))return;
+  graph.batchUpdate('label',()=>{
+   cell.setData({label:value});
+   if(isNode){const size=cell.getSize(), bbox={label:value,shape:cell.getData()?.shape,w:size.width};model.fitNode(bbox);cell.resize(bbox.w,bbox.h);cell.attr('label/text',model.labelLines(value,bbox.w).join('\n'));}
+   else cell.setLabels(value?[{attrs:{label:{text:value,fill:p.label,fontSize:12},body:{fill:p.surface,stroke:'none'}}}]:[]);
+  });update();
+ }
+ field.addEventListener('blur',()=>finish(false));field.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();finish(true);}else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();finish(false);}});
+}
+function init(data){
+ const g=model.clean(data.graph);if(!g){$('status').textContent=txt.error;return;}
+ document.documentElement.dataset.theme=data.theme==='dark'?'dark':'light';p=model.palette[document.documentElement.dataset.theme];
+ initial=g;original=model.clean(data.original)||g;dir=g.dir;
+ graph=new Graph({container:$('canvas'),autoResize:true,grid:{visible:true,type:'dot',size:12,args:{color:p.border,thickness:1}},background:{color:getComputedStyle($('canvas')).backgroundColor},
+  panning:{enabled:true,eventTypes:['rightMouseDown','mouseWheel']},mousewheel:{enabled:true,modifiers:['ctrl','meta'],minScale:.2,maxScale:2.2},
+  connecting:{snap:{radius:18},allowBlank:false,allowLoop:false,allowNode:false,allowEdge:false,allowMulti:'withPort',highlight:true,
+   validateConnection({sourceCell,targetCell,targetMagnet}){return !!(sourceCell&&targetCell&&targetMagnet&&sourceCell.id!==targetCell.id);},
+   connector:{name:'rounded',args:{radius:7}},router:{name:'pagecraft-elbow'},
+   createEdge(){return this.createEdge({id:next('ePC'),attrs:{line:{stroke:p.line,strokeWidth:1.3,targetMarker:{name:'block',width:7,height:6}}}});}},
+  interacting:{edgeLabelMovable:false}});
+ graph.use(new Snapline({enabled:true})).use(new Selection({enabled:true,multiple:true,rubberband:true,modifiers:['shift']}))
+  .use(new History({enabled:true,beforeAddCommand(_e,args){return !args?.options?.ignoreHistory;}}));
+ useModel(initial,true);
+ graph.on('edge:selected',({edge})=>{if(selectedEdge&&selectedEdge!==edge)selectedEdge.removeTools();selectedEdge=edge;edge.addTools(['vertices','segments','source-arrowhead','target-arrowhead']);});
+ graph.on('edge:unselected',({edge})=>{edge.removeTools();if(selectedEdge===edge)selectedEdge=null;});
+ graph.on('edge:change:vertices',({edge,options})=>{if(!options?.ignoreHistory&&options?.ui)edge.setData({pinned:!!edge.getVertices().length},{ignoreHistory:true});});
+ let lastClick=null;
+ function editHit(e){
+  const host=e.target.closest?.('.x6-node,.x6-edge'),id=host?.getAttribute('data-cell-id');
+  if(!id||e.target.closest('.x6-port,.x6-edge-tool')){lastClick=null;return;}
+  const cell=graph.getCellById(id),now=performance.now();
+  if(!cell)return;
+  const repeated=lastClick?.id===id&&now-lastClick.time<420&&Math.hypot(e.clientX-lastClick.x,e.clientY-lastClick.y)<9;
+  lastClick={id,time:now,x:e.clientX,y:e.clientY};
+  if(e.type==='dblclick'||e.detail>1||repeated){lastClick=null;e.preventDefault();editCell(cell,e.clientX,e.clientY);}
+ }
+ $('canvas').addEventListener('click',editHit,true);
+ $('canvas').addEventListener('dblclick',editHit,true);
+ graph.on('edge:connected',()=>{recolor();update();});graph.on('selection:changed',update);graph.on('history:change',update);
+ $('add').onclick=()=>{
+  const g=snapshot(),last=g.nodes.at(-1);if(g.nodes.length>=100)return;
+  const v={id:next('NPC'),x:last.x+last.w+34,y:last.y,label:txt.new,shape:'rect'};model.fitNode(v);g.nodes.push(v);
+  const node=graph.addNode(nodeConfig(v,g));graph.cleanSelection();graph.select(node);fitting();update();
+ };
+ $('remove').onclick=()=>{const list=graph.getSelectedCells();if(!list.length||graph.getNodes().every(v=>list.includes(v)))return;graph.removeCells(list);recolor();update();};
+ $('undo').onclick=()=>{graph.undo();recolor();update();};$('redo').onclick=()=>{graph.redo();recolor();update();};
+ $('arrange').onclick=()=>{const g=snapshot();if(!g||!model.layout(g))return;graph.batchUpdate('layout',()=>{for(const v of g.nodes)graph.getCellById(v.id).position(v.x,v.y);for(const e of g.edges)graph.getCellById(e.id).setVertices([]);});fitting();update();};
+ $('fit').onclick=fitting;
+ $('reset').onclick=()=>{graph.batchUpdate('restore',()=>{graph.removeCells(graph.getCells());graph.addCells([...original.nodes.map(v=>graph.createNode(nodeConfig(v,original))),...original.edges.map(v=>graph.createEdge(edgeConfig(v)))]);});dir=original.dir;fitting();update();};
+ $('save').onclick=()=>{if(saved)return;const g=snapshot();if(g){saved=true;post('pc-graph-apply',{graph:g});}};
+ $('cancel').onclick=()=>post('pc-graph-cancel');
+ document.addEventListener('keydown',e=>{if(e.target?.matches('textarea,input')||e.isComposing)return;if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();$('remove').click();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();(e.shiftKey?$('redo'):$('undo')).click();}});
+ requestAnimationFrame(()=>{fitting();update();document.documentElement.dataset.graphReady='1';});
+}
+window.addEventListener('message',e=>{
+ if(e.source!==window.parent||e.data?.type!=='pc-graph-init'||graph)return;
+ txt=words[String(e.data.locale).startsWith('zh')?'zh':'en'];
+ $('add').querySelector('span').textContent=txt.add;
+ for(const id of ['remove','arrange','fit','reset','cancel','save'])$(id).textContent=txt[id];
+ for(const id of ['undo','redo']){$(id).title=txt[id];$(id).setAttribute('aria-label',txt[id]);}
+ $('status').textContent=txt.hint;try{init(e.data);}catch(error){console.error(error);$('status').textContent=txt.error;}
+});

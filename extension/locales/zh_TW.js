@@ -1,5 +1,10 @@
 // 繁體中文（台灣用語）
 (globalThis.ChatExportLocales ||= {}).zh_TW = {
+  'editor.graphEdit': '編輯關係圖',
+  'editor.arrowAlign': '箭頭對齊',
+  'editor.arrowLeft': '靠左',
+  'editor.arrowCenter': '置中',
+  'editor.arrowRight': '靠右',
   'kind.md.name': 'Markdown 純文字',
   'kind.md.verb': '匯出 Markdown 純文字',
   'kind.md.short': 'MD 純文字',

@@ -84,6 +84,12 @@ When the selected messages carry more than 10 pictures and files, the sidebar an
 
 - **Mermaid diagrams:** HTML and the editing preview show a static vector diagram with expandable source, styled to match the selected Light or Dark theme. PDF prints the diagram. Plain Markdown, Markdown ZIP text, and Obsidian keep the original Mermaid fence. Unsupported or invalid diagrams keep the original code. The renderer ships with the extension; exported diagrams work offline.
 
+### Editing a Mermaid flowchart
+
+Choose **Edit diagram** in the preview for standard `flowchart TB/TD/LR` blocks. Double-click a node to change its text, drag nodes, draw connections from ports, or move a line’s endpoints and bends. **Apply** saves positions and routing in the local draft; the surrounding editor’s Undo gets the whole prior diagram back in one step. HTML and PDF respect the saved positions. Markdown and Obsidian keep updated Mermaid relationships and labels, while their viewers choose the layout. The initial Mermaid source stays in the local draft; **Restore original** is available in the diagram editor. Unsupported syntax, cycles and other Mermaid diagram types retain the original renderer and code.
+
+Standalone down arrows in supported interactive cards are centered by default. In the editor, the control beside the arrow changes its alignment without moving neighboring cards.
+
 ## PDF
 
 **PDF (print)** lays the chat out and opens the print dialog right on the ChatGPT page; choose **Save as PDF**. The PDF is a still copy of what the chat shows when opened.

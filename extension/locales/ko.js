@@ -1,5 +1,10 @@
 // 한국어
 (globalThis.ChatExportLocales ||= {}).ko = {
+  'editor.graphEdit': '관계도 편집',
+  'editor.arrowAlign': '화살표 정렬',
+  'editor.arrowLeft': '왼쪽',
+  'editor.arrowCenter': '가운데',
+  'editor.arrowRight': '오른쪽',
   'kind.md.name': 'Markdown 텍스트만',
   'kind.md.verb': 'Markdown 텍스트만 내보내기',
   'kind.md.short': 'MD 텍스트',

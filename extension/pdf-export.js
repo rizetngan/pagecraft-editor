@@ -284,9 +284,12 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
         : s.role === 'assistant' ? `<section class="msg assistant"><div class="role">${escapeHtml(s.label)}</div><div class="md">${html}</div></section>`
           : `<section class="msg notes"><div class="role">${escapeHtml(s.label)}</div><div class="md">${html}</div></section>`;
     }).join('');
-    if (root.PageCraftDiagram) await Promise.all([...main.querySelectorAll('.msg.assistant [data-pc-diagram]')].map(async block => {
+    const M=root.PageCraftGraph,diagramBySource=new Map();
+    for(const v of payload.diagrams||[]){const key=M?.sourceOf(v.raw)?.trimEnd();if(key==null)continue;if(!diagramBySource.has(key))diagramBySource.set(key,[]);diagramBySource.get(key).push(v.diagram);}
+    if (root.PageCraftDiagram||M) await Promise.all([...main.querySelectorAll('.msg.assistant [data-pc-diagram]')].map(async block => {
       const source = block.querySelector('pre code')?.textContent;
-      const url = await root.PageCraftDiagram.render(source, payload.theme).catch(() => null);
+      const edited=diagramBySource.get(source?.trimEnd())?.shift();
+      const url = M?.image(M.clean(edited)||M.parse(source||''),payload.theme)||await root.PageCraftDiagram?.render(source, payload.theme).catch(() => null);
       if (!url) return;
       const img = doc.createElement('img');
       img.className = 'photo'; img.alt = 'Mermaid'; img.src = url;

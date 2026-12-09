@@ -20,3 +20,6 @@ see licenses/jsdiff-BSD-3-Clause.txt.
 
 ## Mermaid diagrams
 Mermaid and its dependencies are bundled locally for offline diagram rendering; see the license notices in diagram-render.js and licenses/mermaid-MIT.txt / licenses/mermaid-THIRD-PARTY.txt.
+
+## Diagram editing
+AntV X6 is bundled locally as the visual diagram editor. MIT; see licenses/x6-MIT.txt.

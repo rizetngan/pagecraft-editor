@@ -107,7 +107,8 @@
       code({text, lang}) {
         const language = String(lang || '').trim().split(/\s/)[0];
         const diagram = language.toLowerCase() === 'mermaid' && ctx.diagrams;
-        const key = diagram ? String(ctx.diagrams.push(text) - 1) : '';
+        const chart = diagram ? (ctx.currentDiagramBlock || ctx.diagramBySource?.get(text.trimEnd())?.shift()) : null;
+        const key = diagram ? String(ctx.diagrams.push({source:text,chart}) - 1) : '';
         return `<div class="codeblock"${diagram ? ` data-pc-diagram="${ctx.nonce}-${key}"` : ''}><div class="code-head"><span>${escapeHtml(language || t('html.code'))}</span>${slot({copy:1})}</div><pre><code${language ? ` class="language-${escapeHtml(language)}"` : ''}>${escapeHtml(text.replace(/\n$/, ''))}</code></pre></div>\n`;
       },
       table(token) {return `<div class="table-wrap">${lib.Renderer.prototype.table.call(this, token)}</div>\n`;},
@@ -226,6 +227,7 @@
       if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, blocks:message.blocks, text:data.dilText, theme:data.theme, editorPreview:!!data.editorPreview, blockId:f.host.dataset.editorBlockId||null}, '*');
       else if (d.type === 'dil:select-text' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId)window.parent.postMessage({type:'chat-export:select-block',id,blockId},'*');}
       else if (d.type === 'dil:edit-text' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId&&Array.isArray(d.path))window.parent.postMessage({type:'chat-export:dil-edit-text',id,blockId,path:d.path,value:String(d.value??'')},'*');}
+      else if(d.type==='dil:arrow-align'&&data.editorPreview){const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId)window.parent.postMessage({type:'chat-export:dil-arrow-align',id,blockId,path:d.path,align:d.align},'*');}
       else if (d.type === 'dil:edit-list' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId&&Array.isArray(d.path)&&Array.isArray(d.items))window.parent.postMessage({type:'chat-export:dil-edit-list',id,blockId,path:d.path,session:d.session,items:d.items},'*');}
       else if (d.type === 'dil:edit-text-blur' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId)window.parent.postMessage({type:'chat-export:dil-edit-text-blur',id,blockId},'*');}
       else if (d.type === 'dil:ready') f.ready = true;
@@ -440,6 +442,12 @@
     document.addEventListener("keydown",event=>{if(event.key==="Escape"&&event.target.matches?.(editSelector)){event.target.blur();window.getSelection()?.removeAllRanges();return;}if(event.key==="Enter"&&event.target.closest?.("[data-editor-header]")){event.preventDefault();event.target.blur();}});
     document.addEventListener("focusout",event=>{const el=event.target.closest?.(".editor-prose[contenteditable=true][data-editor-block-id]");if(!el)return;const message=el.closest("[data-message-id]");if(message)parentWindow.postMessage({type:"chat-export:edit-block-blur",id:message.dataset.messageId,blockId:el.dataset.editorBlockId},"*");});
     document.addEventListener("click",event=>{
+      const editDiagram=event.target.closest?.("[data-pc-edit-diagram]");
+      if(editDiagram){
+        const item=editDiagram.closest("[data-message-id]");
+        if(item){event.preventDefault();parentWindow.postMessage({type:"chat-export:edit-diagram",id:item.dataset.messageId,blockId:editDiagram.dataset.pcEditDiagram},"*");}
+        return;
+      }
       const deleteUi=event.target.closest?.("[data-editor-remove-ui]");
       if(deleteUi){
         const item=deleteUi.closest("[data-editor-block-id]"),message=item?.closest("[data-message-id]");
@@ -513,7 +521,7 @@ header.top:has(.header-edit-row){position:relative;padding-right:34px}.header-ed
 .md hr{border:0;border-top:1px solid var(--border);margin:28px 0}
 .md code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em;background:#ececec;border-radius:5px;padding:1px 5px}
 .md code.tex{background:#f3f0ff}
-.pc-diagram{margin:8px 0 22px}.pc-diagram figure{margin:0;padding:4px 0 10px;text-align:center;overflow:auto}.pc-diagram img{display:inline-block;max-width:100%;height:auto;vertical-align:middle}.pc-diagram summary{cursor:pointer;display:list-item;width:fit-content;max-width:100%;border-radius:6px;padding:4px 7px;font-size:12px;color:var(--muted)}.pc-diagram summary:hover,.pc-diagram summary:focus-visible{background:var(--code);color:var(--text)}.pc-diagram details .codeblock{margin-top:6px}@media print{.pc-diagram details{display:none}.pc-diagram img{max-height:86vh;object-fit:contain}}
+.pc-diagram{margin:8px 0 22px}.pc-diagram figure{position:relative;margin:0;padding:4px 0 10px;text-align:center;overflow:auto}.pc-diagram img{display:inline-block;max-width:100%;height:auto;vertical-align:middle}.pc-diagram-edit{position:absolute;top:5px;right:6px;border:1px solid var(--border);border-radius:7px;padding:5px 9px;background:var(--code);color:var(--text);cursor:pointer;font:inherit;font-size:12px}.pc-diagram-edit:hover{opacity:.82}.pc-diagram summary{cursor:pointer;display:list-item;width:fit-content;max-width:100%;border-radius:6px;padding:4px 7px;font-size:12px;color:var(--muted)}.pc-diagram summary:hover,.pc-diagram summary:focus-visible{background:var(--code);color:var(--text)}.pc-diagram details .codeblock{margin-top:6px}@media print{.pc-diagram details{display:none}.pc-diagram img{max-height:86vh;object-fit:contain}}
 .codeblock{margin:0 0 16px;border-radius:14px;background:var(--code);border:1px solid var(--border);overflow:hidden}
 .code-head{display:flex;justify-content:space-between;align-items:center;padding:6px 14px;font-size:12px;line-height:20px;color:var(--muted);background:#f1f1f1}
 .code-head button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}.code-head button:hover{color:var(--text)}
@@ -606,7 +614,14 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
       const inCard = new Set([...blockOf].filter(([, b]) => inCardIds.has(b.invocationId)).map(([p]) => p));
       const imageEdits=new Map();
       for(const block of item.editorBlocks||[]){const re=/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;let match,index=0;while((match=re.exec(String(block.raw||'')))){const edit=block.imageEdits?.[index];if(edit){if(!imageEdits.has(match[2]))imageEdits.set(match[2],[]);imageEdits.get(match[2]).push({...edit,index,blockId:block.id});}index++;}}
-      const ctx = {nonce, diagrams:[], resolve, blockPaths:new Set(blockOf.keys()), inCard, imageEdits, imageCounts:new Map(), editorPreview:!!input.editorPreview};
+      const diagramBySource=new Map();
+      for(const block of item.editorBlocks||[]){
+        const source=root.PageCraftGraph?.sourceOf(block.raw)?.trimEnd();
+        if(source==null)continue;
+        if(!diagramBySource.has(source))diagramBySource.set(source,[]);
+        diagramBySource.get(source).push(block);
+      }
+      const ctx = {nonce, diagrams:[], diagramBySource, resolve, blockPaths:new Set(blockOf.keys()), inCard, imageEdits, imageCounts:new Map(), editorPreview:!!input.editorPreview};
       const toHtml = markdownRenderer(ctx);
       let md = String(item.md || '').replace(/\u0000CARD:(\d+)\u0000/g, (x, i) => '\n\n<x-slot data-k="'+nonce+'" data-card="'+i+'"></x-slot>\n\n');
       md = md.replace(/\u0000APPBLOCK:([^\u0000]*)\u0000/g, (token, invocationId) => {
@@ -625,7 +640,9 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
             const path=[...blockOf].find(([,candidate])=>candidate.invocationId===block.invocationId)?.[0];
             flush();if(path)runs.push('<x-slot data-k="'+nonce+'" data-app="'+escapeHtml(path)+'" data-block="'+escapeHtml(block.id)+'"></x-slot>');continue;
           }
-          let rendered=sanitize(toHtml(block.raw||''),doc,nonce),imageIndex=0;rendered=rendered.replace(/data-editor-image-index="\\d+"/g,()=> 'data-editor-image-index="'+imageIndex+++'"');
+          ctx.currentDiagramBlock=root.PageCraftGraph?.sourceOf(block.raw)!=null?block:null;
+          let rendered=sanitize(toHtml(block.raw||''),doc,nonce),imageIndex=0;
+          ctx.currentDiagramBlock=null;rendered=rendered.replace(/data-editor-image-index="\\d+"/g,()=> 'data-editor-image-index="'+imageIndex+++'"');
           const isolated=block.kind==='image'||/!\[/.test(block.raw||'');
           const markup='<div class="editor-prose" data-editor-block-id="'+escapeHtml(block.id)+'"'+(isolated?' contenteditable="true"':'')+'>'+rendered+'</div>';
           if(isolated){flush();runs.push(markup);}else text.push(markup);
@@ -660,11 +677,15 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
         }
         return '';
       });
-      if (ctx.diagrams.length && root.PageCraftDiagram) {
-        const pictures = await Promise.all(ctx.diagrams.map(src => root.PageCraftDiagram.render(src, input.theme).catch(() => null)));
-        html = html.replace(new RegExp(`<div class="codeblock" data-pc-diagram="${nonce}-(\\d+)">([\\s\\S]*?)</pre></div>`, 'g'), (all, index, code) =>
-          pictures[index] ? `<div class="pc-diagram"><figure contenteditable="false"><img alt="Mermaid" src="${escapeHtml(pictures[index])}"></figure><details><summary>Mermaid · ${escapeHtml(t('html.code'))}</summary><div class="codeblock">${code}</pre></div></details></div>` : all
-        );
+      if (ctx.diagrams.length && (root.PageCraftDiagram||root.PageCraftGraph)) {
+        const M=root.PageCraftGraph;
+        const graphs=ctx.diagrams.map(({source,chart})=>M&&(M.clean(chart?.diagram)||M.parse(source)));
+        const pictures=await Promise.all(ctx.diagrams.map(({source},i)=>M?.image(graphs[i],input.theme)||root.PageCraftDiagram?.render(source,input.theme).catch(()=>null)));
+        html = html.replace(new RegExp(`<div class="codeblock" data-pc-diagram="${nonce}-(\\d+)">([\\s\\S]*?)</pre></div>`, 'g'), (all, index, code) => {
+          const id=ctx.diagrams[index]?.chart?.id;
+          const editUi=input.editorPreview&&id&&graphs[index]?'<button class="pc-diagram-edit" contenteditable="false" data-pc-edit-diagram="'+escapeHtml(id)+'">'+escapeHtml(t('editor.graphEdit'))+'</button>':'';
+          return pictures[index] ? `<div class="pc-diagram"><figure contenteditable="false"><img alt="Mermaid" src="${escapeHtml(pictures[index])}">${editUi}</figure><details><summary>Mermaid · ${escapeHtml(t('html.code'))}</summary><div class="codeblock">${code}</pre></div></details></div>` : all;
+        });
       }
       turn.parts.push(`<div class="md" data-message-id="${escapeHtml(item.id)}">${html}</div>`);
       messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, visualEdits:item.dil.visualEdits, contentReferences:item.contentReferences}, images, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
@@ -690,7 +711,7 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
     const documentHeader=headerRows?`<header class="top">${headerRows}${input.editorPreview?removeButton('all'):''}</header>`:'';
     // The page's own words, in the language of the export (the page has no extension to ask).
     const text = Object.fromEntries(['copy', 'copied', 'mapConnecting', 'mapRetry', 'mapOnline', 'mapFailed', 'mapTimeout', 'mapBack', 'mapTilesFailed', 'mapTileFailed', 'mapCtrl'].map(k => [k, t(`html.${k}`)]));text.card = t('md.card');
-    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:input.editorPreview?{...R.pageText(),editorRemove:t('editor.remove')}:R.pageText(), theme:input.theme==='dark'?'dark':'light', editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
+    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:input.editorPreview?{...R.pageText(),editorRemove:t('editor.remove'),editorArrow:{menu:t('editor.arrowAlign'),left:t('editor.arrowLeft'),center:t('editor.arrowCenter'),right:t('editor.arrowRight')}}:R.pageText(), theme:input.theme==='dark'?'dark':'light', editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
     const html = `<!doctype html>
 <html lang="${I18n.tag}" data-theme="${data.theme}">
 <head>

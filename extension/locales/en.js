@@ -2,6 +2,11 @@
 // text then shows in English. {0}, {1} are filled in; {one, other} is picked by the number.
 (globalThis.ChatExportLocales ||= {}).en = {
   // Export kinds and file names
+  'editor.graphEdit': 'Edit diagram',
+  'editor.arrowAlign': 'Arrow alignment',
+  'editor.arrowLeft': 'Left',
+  'editor.arrowCenter': 'Center',
+  'editor.arrowRight': 'Right',
   'kind.md.name': 'Markdown text only',
   'kind.md.verb': 'Export Markdown text',
   'kind.md.short': 'MD text',

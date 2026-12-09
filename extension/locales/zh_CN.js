@@ -1,5 +1,10 @@
 // 简体中文
 (globalThis.ChatExportLocales ||= {}).zh_CN = {
+  'editor.graphEdit': '编辑关系图',
+  'editor.arrowAlign': '箭头对齐',
+  'editor.arrowLeft': '左对齐',
+  'editor.arrowCenter': '居中',
+  'editor.arrowRight': '右对齐',
   'kind.md.name': 'Markdown 纯文字',
   'kind.md.verb': '导出 Markdown 纯文字',
   'kind.md.short': 'MD 纯文字',

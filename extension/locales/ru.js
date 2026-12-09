@@ -1,5 +1,10 @@
 // Русский. Числа: one (1, 21…), few (2–4, 22–24…), many (5–20, 25…), other (дроби).
 (globalThis.ChatExportLocales ||= {}).ru = {
+  'editor.graphEdit': 'Изменить схему',
+  'editor.arrowAlign': 'Выравнивание стрелки',
+  'editor.arrowLeft': 'Слева',
+  'editor.arrowCenter': 'По центру',
+  'editor.arrowRight': 'Справа',
   'kind.md.name': 'Markdown, только текст',
   'kind.md.verb': 'Экспортировать Markdown, только текст',
   'kind.md.short': 'MD текст',

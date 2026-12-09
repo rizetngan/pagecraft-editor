@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.6.3';
+  const version='1.6.4';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -970,6 +970,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     run('pdf',async result=>{if(!result){close();return;}await ready;
       pdfName=Settings.fileBase(cfg(),{title:state.title});pageTitle=document.title;document.title=pdfName;
       tab.postMessage({type:'pdf:document',locale:I18n.locale,md:result.md,documentTitle:pdfName,version,source:state.url,exportedAt:new Date().toISOString(),warnings:result.warnings,theme:result.theme,exportHeader:result.exportHeader,imageEdits:result.imageEdits,
+        diagrams:result.items?.filter(item=>item.role!=='user').flatMap(item=>(item.editorBlocks||[]).filter(block=>globalThis.PageCraftGraph?.sourceOf(block.raw)!=null).map(({raw,diagram})=>({raw,diagram}))),
         assets:result.assets.filter(a=>/\.(?:png|jpe?g|gif|webp|svg)$/i.test(a.path)).map(({path,blob,width,height,kind})=>({path,blob,width,height,kind}))},origin);},draft);}
   // 保存到 Obsidian: the files of the ZIP go to a relay tab (obsidian.html), which writes them into
   // the 笔记文件夹 the user chose once. The tab connects back to this one by job id and receives them in

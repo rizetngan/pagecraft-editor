@@ -1,0 +1,52 @@
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const {JSDOM}=require('jsdom');
+const fs=require('node:fs');
+const Graph=require('../extension/diagram-model');
+const render=require('../extension/dil-render');
+const fixture='flowchart TB\nA["首款图书<br/>开始"] --> B["达人矩阵"]\nA --> C["自营渠道"]\nA --> D["发行"]\nA --> E["学习合作"]\nB --> F["持续服务"]\nC --> F\nD --> F\nE --> F';
+test('editable flowchart keeps all four branches, labels and layout after local save',()=>{
+ const g=Graph.parse(fixture);
+ assert.equal(g.nodes.length,6);assert.equal(g.edges.length,8);
+ assert.equal(g.nodes[0].label,'首款图书\n开始');
+ assert.equal(new Set(g.nodes.slice(1,5).map(n=>n.y)).size,1);
+ g.nodes[1].label='更改「达人」 & <渠道>\n二行';
+ g.nodes[1].x+=39;
+ g.edges[0].vertices=[{x:251,y:149},{x:271,y:149}];
+ const copy=Graph.clean(JSON.parse(JSON.stringify(g)));
+ assert.deepEqual(copy,g);
+ const svg=Graph.svg(copy,'dark');assert.ok(svg.includes('#102b46'));assert.ok(!svg.includes('<渠道>'));assert.match(svg,/251 149|251 142/);
+ const roundtrip=Graph.parse(Graph.sourceOf(Graph.toFence(copy)));
+ assert.equal(roundtrip.nodes[1].label,g.nodes[1].label);
+ assert.equal(roundtrip.edges.length,g.edges.length);
+ assert.equal(Graph.parse('flowchart TB\nA --> B\nB --> A'),null,'cycles fall back');
+ assert.equal(Graph.parse('flowchart TB\nsubgraph G\nA --> B\nend'),null,'unsupported subgraphs fall back');
+ assert.equal(Graph.parse('sequenceDiagram\nA ->> B: hi'),null);
+});
+test('graph preview button, theme and persisted geometry share an export path',async()=>{
+ const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'outside-only'}),w=dom.window;
+ try{
+  for(const name of ['locales/en.js','i18n.js','marked.min.js','dil-render.js','diagram-model.js','html-export.js','editor-workbench.js'])
+   w.eval(fs.readFileSync(require.resolve('../extension/'+name),'utf8'));
+  const original=['```mermaid',fixture,'```'].join('\n'),draft=w.ChatExportEditor.createDraft({items:[{id:'m',role:'assistant',md:original}]});
+  const block=draft.blocksByMessage.m[0],model=w.PageCraftGraph.parse(fixture);model.nodes[1].x+=170;model.nodes[1].label='已修改';
+  block.diagram=model;block.diagramOriginalRaw=original;block.raw=w.PageCraftGraph.toFence(model);block.diagramSourceRaw=block.raw;
+  const items=w.ChatExportEditor.composeHtmlItems(draft),img=w.PageCraftGraph.image(model,'dark');
+  assert.equal(block.diagramOriginalRaw,original);
+  for(const preview of [true,false]){
+   const out=await w.ChatExportHtml.build({items,form:'single',theme:'dark',editorPreview:preview});
+   const exported=new JSDOM(out.html);
+   try{assert.equal(exported.window.document.querySelector('.pc-diagram img')?.src,img);assert.equal(!!exported.window.document.querySelector('[data-pc-edit-diagram]'),preview);}finally{exported.window.close();}
+  }
+  block.raw=original;assert.equal(w.ChatExportEditor.composeHtmlItems(draft)[0].editorBlocks[0].diagram,null);
+ } finally {w.close();}
+});
+test('standalone arrow defaults to center and records explicit alignment independently',()=>{
+ const tree={type:'box',props:{},children:[{type:'text',props:{},children:['intro ↓ text']},{type:'text',props:{textAlign:'left'},children:['↓']},{type:'col',props:{},children:[{type:'icon',props:{name:'arrow-down'},children:[]}]}]};
+ const aligned=render.applyVisualEdits(tree,[{type:'set-arrow-align',path:[1],align:'right'}]);
+ assert.match(render.toHtml(tree),/<p class="t flow-arrow">↓<\/p>/);
+ const html=render.toHtml(aligned,{live:true,editorPreview:true});
+ assert.match(html,/style="text-align:right"/);assert.match(html,/data-pc-arrow="\[1\]"/);
+ assert.match(html,/data-pc-arrow="\[2\]"/);
+ assert.equal(tree.children[1].props.pagecraftArrowAlign,undefined);
+});

@@ -1,5 +1,10 @@
 // Français
 (globalThis.ChatExportLocales ||= {}).fr = {
+  'editor.graphEdit': 'Modifier le diagramme',
+  'editor.arrowAlign': 'Alignement de la flèche',
+  'editor.arrowLeft': 'Gauche',
+  'editor.arrowCenter': 'Centre',
+  'editor.arrowRight': 'Droite',
   'kind.md.name': 'Markdown texte seul',
   'kind.md.verb': 'Exporter le Markdown texte seul',
   'kind.md.short': 'MD texte',
