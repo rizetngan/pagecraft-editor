@@ -160,7 +160,7 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
       },
       code({text, lang}) {
         const label = (lang || '').trim().split(/\s/)[0];
-        return `<div class="code">${label ? `<div class="code-lang">${escapeHtml(label)}</div>` : ''}<pre><code>${escapeHtml(text)}</code></pre></div>\n`;
+        return `<div class="code"${label.toLowerCase() === 'mermaid' ? ' data-pc-diagram' : ''}>${label ? `<div class="code-lang">${escapeHtml(label)}</div>` : ''}<pre><code>${escapeHtml(text)}</code></pre></div>\n`;
       },
     }});
     return marked.parse(protectTablePipes(md, {math})).split(PIPE).join('|');
@@ -284,6 +284,15 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
         : s.role === 'assistant' ? `<section class="msg assistant"><div class="role">${escapeHtml(s.label)}</div><div class="md">${html}</div></section>`
           : `<section class="msg notes"><div class="role">${escapeHtml(s.label)}</div><div class="md">${html}</div></section>`;
     }).join('');
+    if (root.PageCraftDiagram) await Promise.all([...main.querySelectorAll('.msg.assistant [data-pc-diagram]')].map(async block => {
+      const source = block.querySelector('pre code')?.textContent;
+      const url = await root.PageCraftDiagram.render(source, payload.theme).catch(() => null);
+      if (!url) return;
+      const img = doc.createElement('img');
+      img.className = 'photo'; img.alt = 'Mermaid'; img.src = url;
+      img.style.cssText = 'display:block;margin:0 auto 12px;max-width:100%;max-height:235mm;height:auto;object-fit:contain;break-inside:avoid';
+      block.replaceWith(img);
+    }));
     for (const md of main.querySelectorAll('.md')) {openCallouts(md);wrapBlocks(md);}
     // Local blobs load at once; an image that never does is reported, not waited for.
     await Promise.race([Promise.all([...main.querySelectorAll('img')].map(img => img.complete ? null : new Promise(r => {img.onload = img.onerror = r;}))), new Promise(r => win.setTimeout(r, 15000))]);

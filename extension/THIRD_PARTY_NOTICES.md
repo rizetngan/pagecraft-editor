@@ -17,3 +17,6 @@ The bundled Local HTML workbench includes parse5 (MIT) and entities (BSD license
 See licenses/parse5-MIT.txt and licenses/entities-license.txt.
 The workbench also bundles jsdiff (BSD-3-Clause);
 see licenses/jsdiff-BSD-3-Clause.txt.
+
+## Mermaid diagrams
+Mermaid and its dependencies are bundled locally for offline diagram rendering; see the license notices in diagram-render.js and licenses/mermaid-MIT.txt / licenses/mermaid-THIRD-PARTY.txt.

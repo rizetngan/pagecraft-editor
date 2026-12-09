@@ -1,6 +1,6 @@
 {
   "name": "pagecraft-editor",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Edit local HTML in place, and edit or export ChatGPT conversations and interactive cards.",
   "scripts": {
     "test": "node --test --test-force-exit tests/*.test.cjs tests/*.test.mjs",
@@ -11,7 +11,8 @@
     "background-check": "node scripts/background-check.cjs",
     "editor-check": "node scripts/editor-workbench-check.cjs",
     "build:local-html": "esbuild src/local-html-app.mjs --bundle --format=iife --platform=browser --target=chrome109 --minify --legal-comments=none --outfile=extension/local-html-app.js",
-    "build:local-live": "esbuild src/local-html-live.mjs --bundle --format=iife --platform=browser --target=chrome109 --minify --legal-comments=none --outfile=extension/local-html-live.js"
+    "build:local-live": "esbuild src/local-html-live.mjs --bundle --format=iife --platform=browser --target=chrome109 --minify --legal-comments=none --outfile=extension/local-html-live.js",
+    "build:diagrams": "esbuild src/diagram-render.mjs --bundle --format=iife --platform=browser --target=chrome109 --minify --legal-comments=eof --outfile=extension/diagram-render.js"
   },
   "keywords": [],
   "author": "Rizet Ngan",
@@ -27,6 +28,7 @@
     "lucide-static": "1.48.0",
     "markdown-it": "^14.3.3",
     "marked": "^15.0.12",
+    "mermaid": "12.4.1",
     "parse5": "^7.3.0",
     "pdfjs-dist": "^6.4.299",
     "puppeteer-core": "^25.14.0"

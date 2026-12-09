@@ -82,6 +82,8 @@ Both open and work the same, even with a double-click from your disk (`file://`)
 
 When the selected messages carry more than 10 pictures and files, the sidebar and toolbar panel show **⚠ Large file: switch to ZIP →**. One click changes the HTML format to ZIP. A ZIP chosen before version 0.11.37 stays ZIP.
 
+- **Mermaid diagrams:** HTML and the editing preview show a static vector diagram with expandable source. PDF prints the diagram. Plain Markdown, Markdown ZIP text, and Obsidian keep the original Mermaid fence. Unsupported or invalid diagrams keep the original code. The renderer ships with the extension; exported diagrams work offline.
+
 ## PDF
 
 **PDF (print)** lays the chat out and opens the print dialog right on the ChatGPT page; choose **Save as PDF**. The PDF is a still copy of what the chat shows when opened.

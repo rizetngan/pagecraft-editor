@@ -104,7 +104,12 @@
         renderer:t => math(t.text, !!t.display)}
     ], renderer:{
       heading({tokens, depth}) {const n = Math.min(6, depth + 2);return `<h${n}>${this.parser.parseInline(tokens)}</h${n}>\n`;},
-      code({text, lang}) {const language = String(lang || '').trim().split(/\s/)[0];return `<div class="codeblock"><div class="code-head"><span>${escapeHtml(language || t('html.code'))}</span>${slot({copy:1})}</div><pre><code${language ? ` class="language-${escapeHtml(language)}"` : ''}>${escapeHtml(text.replace(/\n$/, ''))}</code></pre></div>\n`;},
+      code({text, lang}) {
+        const language = String(lang || '').trim().split(/\s/)[0];
+        const diagram = language.toLowerCase() === 'mermaid' && ctx.diagrams;
+        const key = diagram ? String(ctx.diagrams.push(text) - 1) : '';
+        return `<div class="codeblock"${diagram ? ` data-pc-diagram="${ctx.nonce}-${key}"` : ''}><div class="code-head"><span>${escapeHtml(language || t('html.code'))}</span>${slot({copy:1})}</div><pre><code${language ? ` class="language-${escapeHtml(language)}"` : ''}>${escapeHtml(text.replace(/\n$/, ''))}</code></pre></div>\n`;
+      },
       table(token) {return `<div class="table-wrap">${lib.Renderer.prototype.table.call(this, token)}</div>\n`;},
       html({text}) {return text;},
       paragraph({tokens}) {
@@ -341,6 +346,7 @@
     function block(node){
       if(node.nodeType===3)return (node.nodeValue||"").trim();if(node.nodeType!==1)return "";
       const tag=node.tagName.toLowerCase();
+      if(node.classList.contains("pc-diagram")){const pre=node.querySelector("pre");return pre?block(pre):"";}
       if(tag==="hr")return "---";
       if(tag==="figure"){const img=node.querySelector("img"),caption=node.querySelector("figcaption");return (img?inline(img):"")+(caption?"\n\n*"+inline(caption)+"*":"");}
       if(tag==="pre"){const code=node.querySelector("code"),lang=(code?.className||"").match(/language-([\w+-]+)/)?.[1]||"",fence=String.fromCharCode(96).repeat(3);return fence+lang+"\n"+(code?.textContent||node.textContent||"")+"\n"+fence;}
@@ -507,6 +513,7 @@ header.top:has(.header-edit-row){position:relative;padding-right:34px}.header-ed
 .md hr{border:0;border-top:1px solid var(--border);margin:28px 0}
 .md code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em;background:#ececec;border-radius:5px;padding:1px 5px}
 .md code.tex{background:#f3f0ff}
+.pc-diagram{margin:0 0 16px}.pc-diagram figure{margin:0 0 8px;text-align:center;overflow:auto}.pc-diagram img{display:inline-block;max-width:100%;height:auto;vertical-align:middle}.pc-diagram summary{cursor:pointer;font-size:0.9em}.pc-diagram details .codeblock{margin-top:6px}@media print{.pc-diagram details{display:none}.pc-diagram img{max-height:86vh;object-fit:contain}}
 .codeblock{margin:0 0 16px;border-radius:14px;background:var(--code);border:1px solid var(--border);overflow:hidden}
 .code-head{display:flex;justify-content:space-between;align-items:center;padding:6px 14px;font-size:12px;line-height:20px;color:var(--muted);background:#f1f1f1}
 .code-head button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}.code-head button:hover{color:var(--text)}
@@ -599,7 +606,7 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
       const inCard = new Set([...blockOf].filter(([, b]) => inCardIds.has(b.invocationId)).map(([p]) => p));
       const imageEdits=new Map();
       for(const block of item.editorBlocks||[]){const re=/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;let match,index=0;while((match=re.exec(String(block.raw||'')))){const edit=block.imageEdits?.[index];if(edit){if(!imageEdits.has(match[2]))imageEdits.set(match[2],[]);imageEdits.get(match[2]).push({...edit,index,blockId:block.id});}index++;}}
-      const ctx = {nonce, resolve, blockPaths:new Set(blockOf.keys()), inCard, imageEdits, imageCounts:new Map(), editorPreview:!!input.editorPreview};
+      const ctx = {nonce, diagrams:[], resolve, blockPaths:new Set(blockOf.keys()), inCard, imageEdits, imageCounts:new Map(), editorPreview:!!input.editorPreview};
       const toHtml = markdownRenderer(ctx);
       let md = String(item.md || '').replace(/\u0000CARD:(\d+)\u0000/g, (x, i) => '\n\n<x-slot data-k="'+nonce+'" data-card="'+i+'"></x-slot>\n\n');
       md = md.replace(/\u0000APPBLOCK:([^\u0000]*)\u0000/g, (token, invocationId) => {
@@ -653,6 +660,12 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
         }
         return '';
       });
+      if (ctx.diagrams.length && root.PageCraftDiagram) {
+        const pictures = await Promise.all(ctx.diagrams.map(src => root.PageCraftDiagram.render(src, input.theme).catch(() => null)));
+        html = html.replace(new RegExp(`<div class="codeblock" data-pc-diagram="${nonce}-(\\d+)">([\\s\\S]*?)</pre></div>`, 'g'), (all, index, code) =>
+          pictures[index] ? `<div class="pc-diagram"><figure contenteditable="false"><img alt="Mermaid" src="${escapeHtml(pictures[index])}"></figure><details><summary>Mermaid · ${escapeHtml(t('html.code'))}</summary><div class="codeblock">${code}</pre></div></details></div>` : all
+        );
+      }
       turn.parts.push(`<div class="md" data-message-id="${escapeHtml(item.id)}">${html}</div>`);
       messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, visualEdits:item.dil.visualEdits, contentReferences:item.contentReferences}, images, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
     }
