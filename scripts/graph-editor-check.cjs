@@ -42,7 +42,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await count(),4);
   const a=await panel.$('.x6-node[data-cell-id="A"]');assert.ok(a);if(process.env.PC_DEBUG){await page.screenshot({path:'/tmp/pc-x6-debug.png'});console.log(await a.evaluate(n=>{const b=n.getBoundingClientRect();return [b.x,b.y,b.width,b.height,document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.outerHTML.slice(0,240)]}));}
   const ar=await box(a);if(process.env.PC_DEBUG)console.log('Global click',ar);await page.mouse.click(ar.x+ar.width/2,ar.y+ar.height/2,{clickCount:1});await page.mouse.click(ar.x+ar.width/2,ar.y+ar.height/2,{clickCount:2});await panel.waitForSelector('textarea.node-input',{timeout:4000});await panel.$eval('textarea.node-input',el=>{el.value='新的首款产品';});await page.keyboard.press('Enter');
-  assert.match(await a.evaluate(n=>n.textContent),/新的首款产品/);console.log('Node label edited');
+  await panel.waitForFunction(()=>document.querySelector('.x6-node[data-cell-id="A"]')?.textContent.includes('新的首款产品'),{timeout:6000});console.log('Node label edited');
   // Real drag gesture moves a node and keeps it connected.
   const b=await panel.$('.x6-node[data-cell-id="B"]'), bb=await box(b);
   await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);await page.mouse.down();
