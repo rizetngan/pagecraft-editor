@@ -1,6 +1,7 @@
 // 简体中文
 (globalThis.ChatExportLocales ||= {}).zh_CN = {
   'editor.graphEdit': '编辑关系图',
+  'editor.arrowEdit': '编辑箭头文字',
   'editor.arrowAlign': '箭头对齐',
   'editor.arrowLeft': '左对齐',
   'editor.arrowCenter': '居中',
@@ -449,6 +450,7 @@
   'dil.badge': '［{0}］',
   'dil.chartEmpty': '〔图表：无数据〕',
   'dil.chartEmptyHtml': '图表（无数据）',
+  'dil.mermaidSource': '查看源码',
   'dil.chartData': '图表数据',
   'dil.slider': '滑块：{0}（{1}–{2}）',
   'dil.sliderLabel': '滑块',

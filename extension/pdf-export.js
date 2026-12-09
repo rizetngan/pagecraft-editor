@@ -160,7 +160,7 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
       },
       code({text, lang}) {
         const label = (lang || '').trim().split(/\s/)[0];
-        return `<div class="code"${label.toLowerCase() === 'mermaid' ? ' data-pc-diagram' : ''}>${label ? `<div class="code-lang">${escapeHtml(label)}</div>` : ''}<pre><code>${escapeHtml(text)}</code></pre></div>\n`;
+        return `<div class="code"${(root.ChatExportDilRender?.mermaidSource?.(text,label)||label.toLowerCase()==='mermaid') ? ' data-pc-diagram' : ''}>${label ? `<div class="code-lang">${escapeHtml(label)}</div>` : ''}<pre><code>${escapeHtml(text)}</code></pre></div>\n`;
       },
     }});
     return marked.parse(protectTablePipes(md, {math})).split(PIPE).join('|');
@@ -287,7 +287,8 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
     const M=root.PageCraftGraph,diagramBySource=new Map();
     for(const v of payload.diagrams||[]){const key=M?.sourceOf(v.raw)?.trimEnd();if(key==null)continue;if(!diagramBySource.has(key))diagramBySource.set(key,[]);diagramBySource.get(key).push(v.diagram);}
     if (root.PageCraftDiagram||M) await Promise.all([...main.querySelectorAll('.msg.assistant [data-pc-diagram]')].map(async block => {
-      const source = block.querySelector('pre code')?.textContent;
+      const raw = block.querySelector('pre code')?.textContent;
+      const source = root.ChatExportDilRender?.mermaidSource?.(raw,block.querySelector('.code-lang')?.textContent)||raw;
       const edited=diagramBySource.get(source?.trimEnd())?.shift();
       const url = M?.image(M.clean(edited)||M.parse(source||''),payload.theme)||await root.PageCraftDiagram?.render(source, payload.theme).catch(() => null);
       if (!url) return;

@@ -19,7 +19,7 @@ const server=http.createServer((req,res)=>{
   console.log('Chromium started');const page=await browser.newPage();const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.log(e.message);});
   page.on('console',m=>{if(m.type()==='error')console.log('Browser:',m.text().slice(0,200));});
-  await page.setViewport({width:1280,height:820});await page.goto('http://127.0.0.1:'+server.address().port,{timeout:12000});console.log('PageCraft test page loaded');
+  await page.setViewport({width:1280,height:820});await page.goto('http://127.0.0.1:'+server.address().port,{timeout:45000});console.log('PageCraft test page loaded');
   const preview=async()=>{for(let i=0;i<60;i++){const x=page.frames().find(f=>f.parentFrame()&&f.url()==='about:srcdoc');if(x&&await x.$('[data-pc-edit-diagram]'))return x;await new Promise(r=>setTimeout(r,100));}throw Error('Preview diagram button missing: '+JSON.stringify(errors));};
   const open=async ()=>{
    const frame=await preview();await frame.click('[data-pc-edit-diagram]');
@@ -32,6 +32,7 @@ const server=http.createServer((req,res)=>{
    const frame=await page.evaluate(()=>{const r=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('dialog iframe').getBoundingClientRect();return {x:r.x,y:r.y};});
    return {...local,x:local.x+frame.x,y:local.y+frame.y};
   }
+  if(!process.env.PC_CARD_ONLY){
   let panel=await open();console.log('Opened X6 editor');
   if(process.env.PC_DEBUG){
     await panel.evaluate(()=>{for(const k of ['click','dblclick','mousedown'])document.addEventListener(k,e=>console.log(k,e.clientX,e.clientY,e.target.outerHTML.slice(0,55)),true);});
@@ -74,22 +75,74 @@ const server=http.createServer((req,res)=>{
   });assert.match(exported,/新的首款产品/);assert.match(exported,/#102b46/);
   panel=await open();assert.equal(await count(),5);await panel.click('#cancel');
   console.log('PASS: real Chromium PageCraft preview entry, canvas editing, drag, connect, undo/redo, save/reopen and dark export');
-  await page.evaluate(()=>{
-   editor.close();const tree={type:'card',props:{},children:['One',{type:'text',props:{},children:['↓']},'Two']};
+  }
+  const fixtures=[
+   `flowchart TB\nA["首批用户"]\nA --> B["首单成本 -12 元"]\nA --> C["20% 转化"]\nC --> D["平均 6 个月"]\nD --> E["累计收入"]\nB --> F["累计净贡献"]\nE --> F`,
+   `flowchart TB\nA["完成任务"] --> B["识别掌握程度"]\nB --> C{"当前状态"}\nC -->|"有缺口"| D["拆解训练"]\nC -->|"熟练"| E["减少重复"]\nC -->|"不稳固"| F["定期复查"]\nC -->|"有提升"| G["升级难度"]\nD --> H["继续学习"]\nE --> H\nF --> H\nG --> H\nH --> B`,
+  ];
+  await page.evaluate(fixtures=>{
+   editor.close();
+   const arrow=name=>({type:'icon',props:{name},children:[]});
+   const txt=value=>({type:'text',props:{},children:[value]});
+   const tree={type:'card',props:{},children:[
+    {type:'row',props:{},children:[txt('选择商品'),arrow('arrow-right'),txt('完成支付')]},
+    {type:'col',props:{},children:[txt('起点'),arrow('arrow-down'),txt('第二步')]},
+    {type:'row',props:{},children:[arrow('ArrowDown')]},
+    {type:'code-block',props:{value:fixtures[0]},children:[]},
+    {type:'__chatgptClientDefinedWidget',props:{invocationId:'cycle'},children:[]},
+    {type:'code-block',props:{language:'javascript',value:'console.log("ordinary code")'},children:[]}
+   ]};
    const code='DIL.render('+JSON.stringify(tree)+')';
+   const contentReferences=[{category:'code_block',data:{language:'mermaid',content:fixtures[1]}}];
+   const dil={code,constants:{},clientDefinedWidgets:{cycle:{refIndex:0}},contentReferences};
+   const evaluated=ChatExportDilRender.evaluate(dil,(code,scope)=>Function(...Object.keys(scope),code)(...Object.values(scope)));
    const d=ChatExportEditor.createDraft({items:[{id:'arrow',role:'assistant',md:String.fromCharCode(0)+'CARD:0'+String.fromCharCode(0),
-    dil:{code,constants:{}},segments:[{kind:'card',tree}]}]});
-   window.editor=ChatExportEditor.mount(d,{renderPreview:async draft=>(await ChatExportHtml.build({items:ChatExportEditor.composeHtmlItems(draft),editorPreview:true,form:'single'})).html});
-  });
+    dil,contentReferences,segments:[{kind:'card',tree:evaluated}]}]});
+   window.editor=ChatExportEditor.mount(d,{renderPreview:async draft=>(await ChatExportHtml.build({items:ChatExportEditor.composeHtmlItems(draft),editorPreview:true,theme:draft.theme,form:'single'})).html});
+  },fixtures);
   let cardFrame;
-  for(let i=0;i<75&&!cardFrame;i++){
-   for(const f of page.frames())if(f.url()==='about:srcdoc'&&await f.$('[data-pc-arrow]')){cardFrame=f;break;}
+  for(let i=0;i<140&&!cardFrame;i++){
+   for(const f of page.frames())if(f.url()==='about:srcdoc'&&await f.$('#root .dil-diagram img')){cardFrame=f;break;}
    if(!cardFrame)await new Promise(r=>setTimeout(r,100));
   }
-  assert.ok(cardFrame,'arrow visual control appears in the live card');
+  assert.ok(cardFrame,'Mermaid appears in live DIL card');
+  try{await cardFrame.waitForFunction(()=>[...document.querySelectorAll('.dil-diagram img')].filter(i=>i.naturalWidth>0).length===2,{timeout:5000});}
+  catch(err){console.log(await cardFrame.evaluate(()=>[...document.querySelectorAll('figure,pre')].map(i=>[i.className,i.textContent.slice(0,160),i.querySelector('img')?.naturalWidth])));console.log(await page.evaluate(async source=>({fallback:(await PageCraftDiagram.render(source,'light'))?.slice(0,100),refs:editor.draft.items[0].contentReferences??null,arrows:ChatExportDilRender.cardDiagramSources(editor.draft.items[0].segments[0].tree).length}),fixtures[1]));throw err;}
+  const diagrams=await cardFrame.$$eval('.dil-diagram img',imgs=>imgs.map(i=>decodeURIComponent(i.src)));
+  assert.match(diagrams[0],/累计净贡献/);assert.match(diagrams[1],/拆解训练/);
+  assert.equal((diagrams[1].match(/marker-end="url/g)||[]).length>=11,true,'cycle has its original branches and feedback line');
+  assert.equal(await cardFrame.$eval('pre:not(details pre)',v=>v.innerText),'console.log("ordinary code")');
+  const standalone='.pc-arrow .dil-arrow-edit', inline='.row .dil-arrow-edit';
+  const selector=await cardFrame.$$eval(standalone,n=>n.map(e=>e.textContent.trim()));
+  assert.equal(selector.filter(x=>x==='↓').length,2);
+  const aligned=await cardFrame.$eval(standalone,e=>getComputedStyle(e.parentElement).textAlign);
+  assert.equal(aligned,'center');
+  await cardFrame.click(standalone);await page.keyboard.sendCharacter('⌄');
+  await page.waitForFunction(()=>editor.draft.items[0].dil.visualEdits?.some(x=>x.type==='set-arrow-text'&&x.value==='⌄'),{timeout:6500});
+  await cardFrame.click(inline);await page.keyboard.press('Backspace');await cardFrame.click('figure.dil-diagram summary');
+  await page.waitForFunction(()=>editor.draft.items[0].dil.visualEdits?.some(x=>x.type==='set-arrow-text'&&x.value===''),{timeout:6500});
   await cardFrame.click('.pc-arrow summary');
   await cardFrame.select('[data-pc-arrow]','right');
   await page.waitForFunction(()=>editor.draft.items[0].dil.visualEdits?.at(-1)?.align==='right',{timeout:5000});
-  console.log('PASS: arrow alignment control relays into the saved PageCraft draft');
+  const result=await page.evaluate(async()=>{
+   const h=await ChatExportHtml.build({items:ChatExportEditor.composeHtmlItems(editor.draft),form:'single',theme:'dark'});
+   const doc=new DOMParser().parseFromString(h.html,'text/html');
+   const client=ChatExportDilRender.sandboxClient(document,new URL('/sandbox.html',location.href).href);
+   const item=editor.draft.items[0], raster=await client.snapshot({...item.dil,contentReferences:item.contentReferences});
+   client.close();
+   let colored=0;
+   if(raster.segments[0].png){
+    const bmp=await createImageBitmap(new Blob([raster.segments[0].png],{type:'image/png'}));
+    const canvas=new OffscreenCanvas(bmp.width,bmp.height), ctx=canvas.getContext('2d');ctx.drawImage(bmp,0,0);
+    const rgba=ctx.getImageData(0,0,bmp.width,bmp.height).data;
+    for(let i=0;i<rgba.length;i+=4)if(rgba[i]===239&&rgba[i+1]===245&&rgba[i+2]===252)colored++;
+   }
+   return {colored,images:[...doc.querySelectorAll('.dil-diagram img')].map(i=>decodeURIComponent(i.src)),raster:raster.segments[0].png?.byteLength,tree:raster.segments[0].tree,
+    rasterError:raster.segments[0].error,arrows:doc.querySelectorAll('[data-dil-arrow-text]').length};
+  });
+  assert.equal(result.images.length,2);assert.match(result.images[0],/#102b46/);assert.match(result.images[1],/#102b46/);
+  assert.equal(result.arrows,0);assert.ok(result.raster>2000,result.rasterError);assert.ok(result.colored>2000,'the raster actually contains the diagram node fills');
+  assert.ok(JSON.stringify(result.tree).includes('⌄'),'the print/ZIP tree also sees the arrow edit');
+  console.log('PASS: DIL code widget and unlabeled flowchart, feedback line, ordinary code, direct arrow typing/deletion, centered at rest, HTML themes, print/ZIP raster');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,6 +1,7 @@
 // 繁體中文（台灣用語）
 (globalThis.ChatExportLocales ||= {}).zh_TW = {
   'editor.graphEdit': '編輯關係圖',
+  'editor.arrowEdit': '編輯箭頭文字',
   'editor.arrowAlign': '箭頭對齊',
   'editor.arrowLeft': '靠左',
   'editor.arrowCenter': '置中',
@@ -449,6 +450,7 @@
   'dil.badge': '［{0}］',
   'dil.chartEmpty': '〔圖表：無資料〕',
   'dil.chartEmptyHtml': '圖表（無資料）',
+  'dil.mermaidSource': '查看原始碼',
   'dil.chartData': '圖表資料',
   'dil.slider': '滑桿：{0}（{1}–{2}）',
   'dil.sliderLabel': '滑桿',

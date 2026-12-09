@@ -3,9 +3,9 @@
   // Only the diagram source and selected appearance cross this sandbox boundary.
   // A returned SVG is used as an image, never inserted as live markup.
   const cache = new Map();
-  function one(source, theme) {
+  function one(source, theme, rendererUrl) {
     const doc = root.document;
-    if (!doc?.body || !root.chrome?.runtime?.getURL || source.length > 30000) return Promise.resolve(null);
+    if (!doc?.body || !rendererUrl || source.length > 30000) return Promise.resolve(null);
     return new Promise(resolve => {
       const frame = doc.createElement('iframe');
       frame.style.cssText = 'position:fixed;left:-20000px;top:0;width:1100px;height:900px;visibility:hidden;pointer-events:none';
@@ -26,15 +26,15 @@
       }
       root.addEventListener('message', receive);
       frame.addEventListener('load', () => frame.contentWindow?.postMessage({type:'pagecraft-diagram-render', source, theme}, '*'), {once:true});
-      frame.src = root.chrome.runtime.getURL('diagram-render.html');
+      frame.src = rendererUrl;
       doc.body.append(frame);
     });
   }
-  function render(source, theme) {
+  function render(source, theme, rendererUrl=root.chrome?.runtime?.getURL?.('diagram-render.html')) {
     if (typeof source !== 'string' || !source.trim() || source.length > 30000) return Promise.resolve(null);
     const key = JSON.stringify([theme, source]);
     if (!cache.has(key)) {
-      const entry = one(source, theme).then(result => {
+      const entry = one(source, theme, rendererUrl).then(result => {
         if (!result && cache.get(key) === entry) cache.delete(key);
         return result;
       });
@@ -43,5 +43,9 @@
     }
     return cache.get(key);
   }
-  root.PageCraftDiagram = {render};
+  async function renderAll(sources, theme, rendererUrl) {
+    const entries=await Promise.all(sources.map(async source=>[source,root.PageCraftGraph?.image(root.PageCraftGraph.parse(source),theme)||await render(source,theme,rendererUrl).catch(()=>null)]));
+    return Object.fromEntries(entries.filter(([,url])=>url));
+  }
+  root.PageCraftDiagram = {render,renderAll};
 })(globalThis);

@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.6.4';
+  const version='1.6.5';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -805,8 +805,8 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // 整段对话导出为 HTML: the archive pass above, then html-export.js lays out the page. Card
   // segments stay tokens, which the page replaces with working cards.
   const htmlSegments=m=>m.segments.map((s,i)=>s.kind==='card'?`\u0000CARD:${i}\u0000`:s.md).filter(Boolean).join('\n\n');
-  async function refreshEditedUi(items,assets,strict=false){
-    const dirty=items.filter(item=>item.editorUiDirty&&item.dil?.code);
+  async function refreshEditedUi(items,assets,strict=false,refreshDiagrams=false){
+    const dirty=items.filter(item=>item.dil?.code&&(item.editorUiDirty||(refreshDiagrams&&dilRender.cardDiagramSources((item.segments||[]).filter(s=>s.kind==='card').map(s=>s.tree)).length)));
     if(!dirty.length)return;
     const owned=editorSandbox?null:startSandbox(),evaluator=globalThis.ChatExportDilEvaluate||editorSandbox?.client||owned?.client,snapshotter=globalThis.ChatExportDilSnapshot||evaluator?.snapshot,appBlockPreview=globalThis.ChatExportAppBlockPreview||evaluator?.appblock;
     try{
@@ -837,7 +837,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const compose=globalThis.ChatExportEditor?.composeHtmlItems;
     if(!compose)throw Error(t('err.editorModule'));
     const htmlItems=compose(draft),assets=[...(draft.assets||[])],warnings=[...(draft.warnings||[])],cards=[],items=[];
-    await refreshEditedUi(htmlItems,assets,true);
+    await refreshEditedUi(htmlItems,assets,true,staticCards);
     const baseById=new Map(htmlItems.map(item=>[item.id,item]));
     for(const item of htmlItems){
       const base=baseById.get(item.id)||item,blocks=draft.blocksByMessage?.[item.id]||[];

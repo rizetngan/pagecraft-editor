@@ -39,7 +39,7 @@ function parse(source){
   while(a.rest){
    const link=/^(-->|-\.->|==>)\s*(?:\|([^|\n]*)\|\s*)?/.exec(a.rest);if(!link)return null;
    const b=get(a.rest.slice(link[0].length));if(!b||a.id===b.id)return null;
-   edges.push({id:'e'+(edges.length+1),source:a.id,target:b.id,label:decode(link[2]||''),style:link[1]==='-.->'?'dashed':link[1]==='==>'?'thick':'normal',
+   edges.push({id:'e'+(edges.length+1),source:a.id,target:b.id,label:decode((link[2]||'').trim().replace(/^"([\s\S]*)"$/,'$1')),style:link[1]==='-.->'?'dashed':link[1]==='==>'?'thick':'normal',
     from:horizontal?'right':'bottom',to:horizontal?'left':'top',vertices:[]});a=b;
   }
  }
@@ -80,9 +80,26 @@ function labelLines(label,w){
 function fitNode(v){v.w=Math.max(size,Math.min(230,34+Math.max(...String(v.label).split('\n').map(t=>[...t].reduce((a,c)=>a+(/[\u0020-\u007e]/.test(c)?8:14),0)))));v.h=Math.max(H,labelLines(v.label,v.w).length*20+20);if(v.shape==='circle')v.w=v.h=Math.max(v.w,v.h);}
 function layout(g){
  const rank=new Map(g.nodes.map(v=>[v.id,0])), incoming=new Map(g.nodes.map(v=>[v.id,0])), exit=new Map(g.nodes.map(v=>[v.id,[]]));
- for(const edge of g.edges){exit.get(edge.source).push(edge.target);incoming.set(edge.target,incoming.get(edge.target)+1);}
+ for(const edge of g.edges){exit.get(edge.source).push(edge);incoming.set(edge.target,incoming.get(edge.target)+1);}
+ // Ignore feedback links only when assigning ranks. Keep every link in the model
+ // and route it around the diagram, so a review loop does not invert the reading order.
+ const visiting=new Set(), done=new Set(), feedback=new Set();
+ function visit(id){
+  visiting.add(id);
+  for(const e of exit.get(id)){
+   if(visiting.has(e.target)){feedback.add(e);continue;}
+   if(!done.has(e.target))visit(e.target);
+  }
+  visiting.delete(id);done.add(id);
+ }
+ const roots=g.nodes.filter(v=>!incoming.get(v.id));
+ for(const v of [...roots,...g.nodes])if(!done.has(v.id))visit(v.id);
+ for(const e of feedback)incoming.set(e.target,incoming.get(e.target)-1);
  const queue=g.nodes.filter(v=>!incoming.get(v.id)).map(v=>v.id);
- for(let i=0;i<queue.length;i++)for(const to of exit.get(queue[i])){rank.set(to,Math.max(rank.get(to),rank.get(queue[i])+1));incoming.set(to,incoming.get(to)-1);if(!incoming.get(to))queue.push(to);}
+ for(let i=0;i<queue.length;i++)for(const edge of exit.get(queue[i])){
+  if(feedback.has(edge))continue;const to=edge.target;
+  rank.set(to,Math.max(rank.get(to),rank.get(queue[i])+1));incoming.set(to,incoming.get(to)-1);if(!incoming.get(to))queue.push(to);
+ }
  if(queue.length!==g.nodes.length)return false;
  const ranks=[];
  for(const v of g.nodes){fitNode(v);(ranks[rank.get(v.id)]??=[]).push(v);}
@@ -91,7 +108,19 @@ function layout(g){
  let position=24;const total=Math.max(...spans);
  ranks.forEach((row,i)=>{const d=Math.max(...row.map(v=>v[depth]));let cursor=24+(total-spans[i])/2;
   for(const v of row){v.x=horizontal?position+(d-v.w)/2:cursor;v.y=horizontal?cursor:position+(d-v.h)/2;cursor+=v[axis]+gap;}position+=d+52;});
- for(const e of g.edges)e.vertices=[];
+ const byId=new Map(g.nodes.map(v=>[v.id,v]));
+ const near=Math.min(...g.nodes.map(v=>horizontal?v.y:v.x));
+ const far=Math.max(...g.nodes.map(v=>horizontal?v.y+v.h:v.x+v.w));
+ let firstLane=0,lastLane=0;
+ for(const e of g.edges){
+  e.vertices=[];
+  const aNode=byId.get(e.source),bNode=byId.get(e.target),back=feedback.has(e);
+  if(!back&&rank.get(e.target)-rank.get(e.source)<2)continue;
+  const fromFirst=!back&&(horizontal?aNode.y+aNode.h/2:aNode.x+aNode.w/2)<=(near+far)/2;
+  e.from=e.to=horizontal?(fromFirst?'top':'bottom'):(fromFirst?'left':'right');
+  const a=port(aNode,e.from),b=port(bNode,e.to),r=fromFirst?near-24-firstLane++*14:far+24+lastLane++*14;
+  e.vertices=horizontal?[{x:a.x,y:r},{x:b.x,y:r}]:[{x:r,y:a.y},{x:r,y:b.y}];
+ }
  return true;
 }
 const port=(v,s)=>({x:v.x+(s==='left'?0:s==='right'?v.w:v.w/2),y:v.y+(s==='top'?0:s==='bottom'?v.h:v.h/2)});

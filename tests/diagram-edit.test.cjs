@@ -19,7 +19,7 @@ test('editable flowchart keeps all four branches, labels and layout after local 
  const roundtrip=Graph.parse(Graph.sourceOf(Graph.toFence(copy)));
  assert.equal(roundtrip.nodes[1].label,g.nodes[1].label);
  assert.equal(roundtrip.edges.length,g.edges.length);
- assert.equal(Graph.parse('flowchart TB\nA --> B\nB --> A'),null,'cycles fall back');
+ assert.ok(Graph.parse('flowchart TB\nA --> B\nB --> A').edges[1].vertices.length,'feedback edge is retained and routed outside the nodes');
  assert.equal(Graph.parse('flowchart TB\nsubgraph G\nA --> B\nend'),null,'unsupported subgraphs fall back');
  assert.equal(Graph.parse('sequenceDiagram\nA ->> B: hi'),null);
 });

@@ -3,6 +3,7 @@
 (globalThis.ChatExportLocales ||= {}).en = {
   // Export kinds and file names
   'editor.graphEdit': 'Edit diagram',
+  'editor.arrowEdit': 'Edit arrow text',
   'editor.arrowAlign': 'Arrow alignment',
   'editor.arrowLeft': 'Left',
   'editor.arrowCenter': 'Center',
@@ -463,6 +464,7 @@
   'dil.badge': '[{0}]',
   'dil.chartEmpty': '[Chart: no data]',
   'dil.chartEmptyHtml': 'Chart (no data)',
+  'dil.mermaidSource': 'View source',
   'dil.chartData': 'Chart data',
   'dil.slider': 'Slider: {0} ({1}–{2})',
   'dil.sliderLabel': 'Slider',

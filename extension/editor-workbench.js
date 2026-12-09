@@ -409,9 +409,10 @@
         if(!item?.dil||block?.kind!=='card'||!Array.isArray(data.path)||data.path.some(value=>!Number.isInteger(value)||value<0))return;
         if(!typingBefore)typingBefore=snapshot(current);
         item.dil.visualEdits=Array.isArray(item.dil.visualEdits)?item.dil.visualEdits:[];
-        let op=[...item.dil.visualEdits].reverse().find(value=>value?.type==='set-text-node'&&JSON.stringify(value.path)===JSON.stringify(data.path));
+        const type=data.arrow===true?'set-arrow-text':'set-text-node';
+        let op=[...item.dil.visualEdits].reverse().find(value=>value?.type===type&&JSON.stringify(value.path)===JSON.stringify(data.path));
         previewEditing=true;
-        if(op)op.value=String(data.value??'');else item.dil.visualEdits.push({type:'set-text-node',path:[...data.path],value:String(data.value??'')});
+        if(op)op.value=String(data.value??'');else item.dil.visualEdits.push({type,path:[...data.path],value:String(data.value??'')});
         item.editorUiDirty=true;
         if(activeId!==data.id)setActiveMessage(data.id,{scrollList:true,focusPreview:false});
         scrollEditorBlock(data.blockId);

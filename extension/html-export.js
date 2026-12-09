@@ -106,9 +106,10 @@
       heading({tokens, depth}) {const n = Math.min(6, depth + 2);return `<h${n}>${this.parser.parseInline(tokens)}</h${n}>\n`;},
       code({text, lang}) {
         const language = String(lang || '').trim().split(/\s/)[0];
-        const diagram = language.toLowerCase() === 'mermaid' && ctx.diagrams;
+        const source = root.ChatExportDilRender?.mermaidSource?.(text,language) ?? (language.toLowerCase()==='mermaid'?text:null);
+        const diagram = source!==null && ctx.diagrams;
         const chart = diagram ? (ctx.currentDiagramBlock || ctx.diagramBySource?.get(text.trimEnd())?.shift()) : null;
-        const key = diagram ? String(ctx.diagrams.push({source:text,chart}) - 1) : '';
+        const key = diagram ? String(ctx.diagrams.push({source,chart}) - 1) : '';
         return `<div class="codeblock"${diagram ? ` data-pc-diagram="${ctx.nonce}-${key}"` : ''}><div class="code-head"><span>${escapeHtml(language || t('html.code'))}</span>${slot({copy:1})}</div><pre><code${language ? ` class="language-${escapeHtml(language)}"` : ''}>${escapeHtml(text.replace(/\n$/, ''))}</code></pre></div>\n`;
       },
       table(token) {return `<div class="table-wrap">${lib.Renderer.prototype.table.call(this, token)}</div>\n`;},
@@ -224,9 +225,9 @@
         return;
       }
       const message = data.messages[f.msg] || {};
-      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, blocks:message.blocks, text:data.dilText, theme:data.theme, editorPreview:!!data.editorPreview, blockId:f.host.dataset.editorBlockId||null}, '*');
+      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, diagrams:message.diagrams, blocks:message.blocks, text:data.dilText, theme:data.theme, editorPreview:!!data.editorPreview, blockId:f.host.dataset.editorBlockId||null}, '*');
       else if (d.type === 'dil:select-text' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId)window.parent.postMessage({type:'chat-export:select-block',id,blockId},'*');}
-      else if (d.type === 'dil:edit-text' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId&&Array.isArray(d.path))window.parent.postMessage({type:'chat-export:dil-edit-text',id,blockId,path:d.path,value:String(d.value??'')},'*');}
+      else if (d.type === 'dil:edit-text' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId&&Array.isArray(d.path))window.parent.postMessage({type:'chat-export:dil-edit-text',id,blockId,path:d.path,value:String(d.value??''),arrow:d.arrow===true},'*');}
       else if(d.type==='dil:arrow-align'&&data.editorPreview){const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId)window.parent.postMessage({type:'chat-export:dil-arrow-align',id,blockId,path:d.path,align:d.align},'*');}
       else if (d.type === 'dil:edit-list' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId&&Array.isArray(d.path)&&Array.isArray(d.items))window.parent.postMessage({type:'chat-export:dil-edit-list',id,blockId,path:d.path,session:d.session,items:d.items},'*');}
       else if (d.type === 'dil:edit-text-blur' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId)window.parent.postMessage({type:'chat-export:dil-edit-text-blur',id,blockId},'*');}
@@ -651,7 +652,10 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
       }else html=sanitize(toHtml(md),doc,nonce);
       // The code block's copy button goes in after the filter, which drops every button.
       html = html.replace(new RegExp(`<x-slot data-k="${nonce}" data-copy="1"></x-slot>`, 'g'), `<button type="button" class="copy">${escapeHtml(t('html.copy'))}</button>`);
-      const staticOpts = {live:true, image:src => images[src] || null, math:R.mathml,
+      const chartSources=R.cardDiagramSources(cardTrees.map(s=>s.tree));
+      const theme=input.theme==='dark'?'dark':'light';
+      const cardDiagrams=chartSources.length?Object.fromEntries(await Promise.all((input.editorPreview?['light','dark']:[theme]).map(async mode=>[mode,root.PageCraftDiagram?.renderAll?await root.PageCraftDiagram.renderAll(chartSources,mode):Object.fromEntries(chartSources.flatMap(source=>{const M=root.PageCraftGraph,url=M?.image(M.parse(source),mode);return url?[[source,url]]:[];}))]))):null;
+      const staticOpts = {live:true, diagram:source=>cardDiagrams?.[theme]?.[source], image:src => images[src] || null, math:R.mathml,
         widget:id => {const b = blocks.find(x => x.invocationId === id);if (!b) return null;const shot = preview(b);return `<div class="ab-static">${shot ? `<img src="${escapeHtml(shot)}" alt="">` : ''}<span>🧩 ${escapeHtml(t('html.appInCard', b.title))}</span></div>`;}};
       // A slot alone in a paragraph takes the paragraph's place (a figure cannot sit inside <p>).
       html = html.replace(new RegExp(`<p>(<x-slot data-k="${nonce}" [^>]*></x-slot>)</p>`, 'g'), '$1');
@@ -688,7 +692,7 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
         });
       }
       turn.parts.push(`<div class="md" data-message-id="${escapeHtml(item.id)}">${html}</div>`);
-      messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, visualEdits:item.dil.visualEdits, contentReferences:item.contentReferences}, images, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
+      messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, visualEdits:item.dil.visualEdits, contentReferences:item.contentReferences}, images, diagrams:cardDiagrams, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
     }
     // Messages without cards still take a slot so data-msg indexes stay simple.
     const title = String(input.title || 'ChatGPT').replace(/\s+/g, ' ').trim() || 'ChatGPT';
@@ -711,7 +715,7 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
     const documentHeader=headerRows?`<header class="top">${headerRows}${input.editorPreview?removeButton('all'):''}</header>`:'';
     // The page's own words, in the language of the export (the page has no extension to ask).
     const text = Object.fromEntries(['copy', 'copied', 'mapConnecting', 'mapRetry', 'mapOnline', 'mapFailed', 'mapTimeout', 'mapBack', 'mapTilesFailed', 'mapTileFailed', 'mapCtrl'].map(k => [k, t(`html.${k}`)]));text.card = t('md.card');
-    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:input.editorPreview?{...R.pageText(),editorRemove:t('editor.remove'),editorArrow:{menu:t('editor.arrowAlign'),left:t('editor.arrowLeft'),center:t('editor.arrowCenter'),right:t('editor.arrowRight')}}:R.pageText(), theme:input.theme==='dark'?'dark':'light', editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
+    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:input.editorPreview?{...R.pageText(),editorRemove:t('editor.remove'),editorArrow:{menu:t('editor.arrowAlign'),edit:t('editor.arrowEdit'),left:t('editor.arrowLeft'),center:t('editor.arrowCenter'),right:t('editor.arrowRight')}}:R.pageText(), theme:input.theme==='dark'?'dark':'light', editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
     const html = `<!doctype html>
 <html lang="${I18n.tag}" data-theme="${data.theme}">
 <head>

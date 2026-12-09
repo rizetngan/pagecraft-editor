@@ -28,9 +28,12 @@
       const started = performance.now(), render = root.ChatExportDilRender, tree = render.evaluate(request.dil, execute), evaluated = performance.now();
       await fonts(doc);
       const fontsDone = performance.now();
-      const segments = await Promise.all(render.segments(tree).map(async segment => {
+      const chunks=render.segments(tree);
+      const sources=render.cardDiagramSources(chunks.filter(s=>s.kind==='card').map(s=>s.tree));
+      const diagrams=sources.length?await root.PageCraftDiagram?.renderAll(sources,'light',new URL('diagram-render.html',doc.URL).href):null;
+      const segments = await Promise.all(chunks.map(async segment => {
         if (segment.kind !== 'card') return segment;
-        try {return {...segment, ...await render.snapshotPng(render.withImages(segment.tree, request.dil?.images), doc, {waitFonts:false})};}
+        try {return {...segment, ...await render.snapshotPng(render.withImages(segment.tree, request.dil?.images), doc, {waitFonts:false,diagrams})};}
         catch (e) {return {...segment, error:String(e?.message || e)};}
       }));
       const cards = segments.filter(s => s.kind === 'card');
