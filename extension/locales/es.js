@@ -1,6 +1,7 @@
 // Español
 (globalThis.ChatExportLocales ||= {}).es = {
   'editor.graphEdit': 'Editar diagrama',
+  'editor.arrowEdit': "Editar el texto de la flecha",
   'editor.arrowAlign': 'Alineación de flecha',
   'editor.arrowLeft': 'Izquierda',
   'editor.arrowCenter': 'Centro',
@@ -449,6 +450,7 @@
   'dil.badge': '[{0}]',
   'dil.chartEmpty': '[Gráfico: sin datos]',
   'dil.chartEmptyHtml': 'Gráfico (sin datos)',
+  'dil.mermaidSource': "Ver código fuente",
   'dil.chartData': 'Datos del gráfico',
   'dil.slider': 'Control deslizante: {0} ({1}–{2})',
   'dil.sliderLabel': 'Control deslizante',
@@ -716,6 +718,7 @@
   'panel.editLocalTab': "Editar el HTML actual",
   'panel.localReading': "Leyendo el HTML abierto…",
   'panel.localWrongTab': "Abre un archivo HTML local en la pestaña actual.",
+  'panel.localFileSaveHint': "Edita la página original y guarda una copia.",
   'panel.localFilePermission': "En los detalles de la extensión, permite el acceso a URL de archivos.",
   'panel.localReadFailed': "No se pudo leer el archivo. Comprueba el permiso de acceso.",
   'panel.localFileSize': "Elige un HTML de hasta 20 MB.",

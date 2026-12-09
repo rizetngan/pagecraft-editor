@@ -1,6 +1,7 @@
 // 한국어
 (globalThis.ChatExportLocales ||= {}).ko = {
   'editor.graphEdit': '관계도 편집',
+  'editor.arrowEdit': "화살표 텍스트 편집",
   'editor.arrowAlign': '화살표 정렬',
   'editor.arrowLeft': '왼쪽',
   'editor.arrowCenter': '가운데',
@@ -449,6 +450,7 @@
   'dil.badge': '[{0}]',
   'dil.chartEmpty': '[차트: 데이터 없음]',
   'dil.chartEmptyHtml': '차트(데이터 없음)',
+  'dil.mermaidSource': "소스 보기",
   'dil.chartData': '차트 데이터',
   'dil.slider': '슬라이더: {0}({1}–{2})',
   'dil.sliderLabel': '슬라이더',
@@ -716,6 +718,7 @@
   'panel.editLocalTab': "현재 HTML 편집",
   'panel.localReading': "열린 HTML을 읽는 중…",
   'panel.localWrongTab': "현재 탭에서 로컬 HTML을 열어 주세요.",
+  'panel.localFileSaveHint': "원본 페이지에서 편집하고 사본으로 저장합니다.",
   'panel.localFilePermission': "확장 프로그램 세부정보에서 파일 URL 액세스를 허용하세요.",
   'panel.localReadFailed': "파일을 읽을 수 없습니다. 파일 URL 권한을 확인하세요.",
   'panel.localFileSize': "20 MB 이하의 HTML을 선택하세요.",

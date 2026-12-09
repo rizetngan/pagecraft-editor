@@ -1,6 +1,7 @@
 // Русский. Числа: one (1, 21…), few (2–4, 22–24…), many (5–20, 25…), other (дроби).
 (globalThis.ChatExportLocales ||= {}).ru = {
   'editor.graphEdit': 'Изменить схему',
+  'editor.arrowEdit': "Изменить текст стрелки",
   'editor.arrowAlign': 'Выравнивание стрелки',
   'editor.arrowLeft': 'Слева',
   'editor.arrowCenter': 'По центру',
@@ -449,6 +450,7 @@
   'dil.badge': '[{0}]',
   'dil.chartEmpty': '[Диаграмма: нет данных]',
   'dil.chartEmptyHtml': 'Диаграмма (нет данных)',
+  'dil.mermaidSource': "Показать исходный код",
   'dil.chartData': 'Данные диаграммы',
   'dil.slider': 'Ползунок: {0} ({1}–{2})',
   'dil.sliderLabel': 'Ползунок',
@@ -716,6 +718,7 @@
   'panel.editLocalTab': "Редактировать открытый HTML",
   'panel.localReading': "Читаем открытый HTML…",
   'panel.localWrongTab': "Откройте локальный HTML в текущей вкладке.",
+  'panel.localFileSaveHint': "Редактируйте исходную страницу и сохраняйте отдельную копию.",
   'panel.localFilePermission': "Разрешите доступ к URL файлов в настройках расширения.",
   'panel.localReadFailed': "Не удалось прочитать файл. Проверьте разрешение доступа.",
   'panel.localFileSize': "Выберите HTML размером не более 20 МБ.",

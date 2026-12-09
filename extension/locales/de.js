@@ -1,6 +1,7 @@
 // Deutsch
 (globalThis.ChatExportLocales ||= {}).de = {
   'editor.graphEdit': 'Diagramm bearbeiten',
+  'editor.arrowEdit': "Pfeiltext bearbeiten",
   'editor.arrowAlign': 'Pfeilausrichtung',
   'editor.arrowLeft': 'Links',
   'editor.arrowCenter': 'Mitte',
@@ -449,6 +450,7 @@
   'dil.badge': '[{0}]',
   'dil.chartEmpty': '[Diagramm: keine Daten]',
   'dil.chartEmptyHtml': 'Diagramm (keine Daten)',
+  'dil.mermaidSource': "Quellcode anzeigen",
   'dil.chartData': 'Diagrammdaten',
   'dil.slider': 'Schieberegler: {0} ({1}–{2})',
   'dil.sliderLabel': 'Schieberegler',
@@ -716,6 +718,7 @@
   'panel.editLocalTab': "Aktuelles HTML bearbeiten",
   'panel.localReading': "Geöffnetes HTML wird gelesen…",
   'panel.localWrongTab': "Öffnen Sie im aktuellen Tab eine lokale HTML-Datei.",
+  'panel.localFileSaveHint': "Auf der Originalseite bearbeiten und eine Kopie speichern.",
   'panel.localFilePermission': "Erlauben Sie in den Erweiterungsdetails den Zugriff auf Datei-URLs.",
   'panel.localReadFailed': "Datei konnte nicht gelesen werden. Prüfen Sie den Dateizugriff.",
   'panel.localFileSize': "Wählen Sie eine HTML-Datei bis 20 MB.",

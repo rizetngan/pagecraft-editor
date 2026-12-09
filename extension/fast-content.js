@@ -93,7 +93,7 @@ ${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>
   // What the fallback text leaves out, folded under it: quizzes and images from the card data, then the card's other words.
   const rescueMd=r=>{if(!r)return null;const body=[r.tree?cardMd(r.tree).trim():'',r.words.map(w=>`- ${w}`).join('\n')].filter(Boolean).join('\n\n');return body?`> [!note]- ${t('md.rescued')}\n${body.split('\n').map(l=>l?`> ${l}`:'>').join('\n')}`:null;};
   const cardMd=tree=>dilRender.toMarkdown(tree,{widget:id=>`\u0000APPBLOCK:${id}\u0000`});
-  function applySnapshot(m,result){m.cardPresentation=result.presentation??null;m.segments=result.segments.map(s=>({kind:s.kind,tree:s.tree,md:cardMd(s.tree),png:s.png,width:s.width,height:s.height,error:s.error,list:s.kind==='card'?pictureListOf(s.tree):null,looseList:s.kind==='card'?pictureListOf(s.tree,true):null}));m.staticMd=m.segments.map(s=>s.md).filter(Boolean).join('\n\n');m.variants=result.variants||[];m.unknownComponents=dilRender?.unknownComponents?.(m.segments.map(s=>s.tree))||[];}
+  function applySnapshot(m,result){m.cardPresentation=result.presentation??{revision:1,theme:'light',width:700};m.segments=result.segments.map(s=>({kind:s.kind,tree:s.tree,md:cardMd(s.tree),png:s.png,width:s.width,height:s.height,error:s.error,list:s.kind==='card'?pictureListOf(s.tree):null,looseList:s.kind==='card'?pictureListOf(s.tree,true):null}));m.staticMd=m.segments.map(s=>s.md).filter(Boolean).join('\n\n');m.variants=result.variants||[];m.unknownComponents=dilRender?.unknownComponents?.(m.segments.map(s=>s.tree))||[];}
   // A card drawn while the tab is in the background has no layout and no picture. Those cards are
   // drawn again, one message at a time, when the tab is visible again and before an export that uses
   // card pictures. A new result is kept only if it has more pictures; a card that keeps failing is tried three times.
@@ -849,7 +849,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const compose=globalThis.ChatExportEditor?.composeHtmlItems;
     if(!compose)throw Error(t('err.editorModule'));
     const htmlItems=compose(draft),assets=[...(draft.assets||[])],warnings=[...(draft.warnings||[])],cards=[],items=[];
-    await refreshEditedUi(htmlItems,assets,true,staticCards?dilRender.presentationOf({theme:draft.theme,width:pdf?688:700}):null);
+    await refreshEditedUi(htmlItems,assets,true,staticCards&&dilRender?.presentationOf?dilRender.presentationOf({theme:draft.theme,width:pdf?688:700}):null);
     const baseById=new Map(htmlItems.map(item=>[item.id,item]));
     for(const item of htmlItems){
       const base=baseById.get(item.id)||item,blocks=draft.blocksByMessage?.[item.id]||[];

@@ -1,6 +1,7 @@
 // 日本語
 (globalThis.ChatExportLocales ||= {}).ja = {
   'editor.graphEdit': '図を編集',
+  'editor.arrowEdit': "矢印の文字を編集",
   'editor.arrowAlign': '矢印の配置',
   'editor.arrowLeft': '左',
   'editor.arrowCenter': '中央',
@@ -449,6 +450,7 @@
   'dil.badge': '［{0}］',
   'dil.chartEmpty': '〔グラフ：データなし〕',
   'dil.chartEmptyHtml': 'グラフ（データなし）',
+  'dil.mermaidSource': "ソースを表示",
   'dil.chartData': 'グラフのデータ',
   'dil.slider': 'スライダー：{0}（{1}–{2}）',
   'dil.sliderLabel': 'スライダー',
@@ -716,6 +718,7 @@
   'panel.editLocalTab': "現在の HTML を編集",
   'panel.localReading': "開いている HTML を読み込み中…",
   'panel.localWrongTab': "現在のタブでローカル HTML を開いてください。",
+  'panel.localFileSaveHint': "元のページで編集し、別名で保存します。",
   'panel.localFilePermission': "拡張機能の詳細でファイル URL へのアクセスを許可してください。",
   'panel.localReadFailed': "ファイルを読めません。ファイル URL のアクセス権を確認してください。",
   'panel.localFileSize': "20 MB 以下の HTML を選んでください。",

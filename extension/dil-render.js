@@ -829,7 +829,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
     if (p.radius != null) {const v = RADIUS[p.radius] ?? (p.radius === true ? RADIUS.md : cssLength(p.radius));if (v) s.push(`border-radius:${v}`);}
     if (p.border) s.push('border:1px solid rgba(13,13,13,.1)');
     const explicitBackground=p.background??p.backgroundColor??p.bgColor;
-    if (explicitBackground != null) {const v = Object.hasOwn(BACKGROUND,explicitBackground)?BACKGROUND[explicitBackground]:safePaint(explicitBackground);const token=themeAware&&v?(Object.hasOwn(DARK_BACKGROUND_TOKEN,explicitBackground)?DARK_BACKGROUND_TOKEN[explicitBackground]:neutralSurface(v)):null;if(v){s.push(token?`background:var(--dil-${token},${v})`:`background:${v}`);if(!token){const ink=contrastInk(v);if(ink)s.push(ink);}}}
+    if (explicitBackground != null) {const v = Object.hasOwn(BACKGROUND,explicitBackground)?BACKGROUND[explicitBackground]:safePaint(explicitBackground);const token=themeAware&&v?(Object.hasOwn(DARK_BACKGROUND_TOKEN,explicitBackground)?DARK_BACKGROUND_TOKEN[explicitBackground]:neutralSurface(v)):null;if(v){s.push(token?`background:var(--dil-${token},${v})`:`background:${v}`);if(themeAware&&!token){const ink=contrastInk(v);if(ink)s.push(ink);}}}
     if (p.align && ALIGN[p.align]) s.push(`align-items:${ALIGN[p.align]}`);
     if (p.justify && JUSTIFY[p.justify]) s.push(`justify-content:${JUSTIFY[p.justify]}`);
     if (p.clip) s.push('overflow:hidden');
@@ -1109,7 +1109,8 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         // Lucide's vector icon when it has the name; else the old symbol, else a small dot.
         case 'icon': {
           const arrow=arrowIcon(node);
-          if(arrow&&!interactive){const body=arrowField(p.pagecraftArrowText??arrow,path);return ctx.inline||ctx.inRow?body:arrowMarkup(body,p,path);}
+          const disclosure=/^chevrons?[-_](?:up|down|left|right)$/i.test(String(p.name||''));
+          if(arrow&&!interactive&&(!disclosure||opts.editorPreview||p.pagecraftArrowAlign||p.pagecraftArrowText!=null)){const body=arrowField(p.pagecraftArrowText??arrow,path);return ctx.inline||ctx.inRow?body:arrowMarkup(body,p,path);}
           return `<span class="icon${p.color ? ` c-${String(p.color).replace(/[^\w-]/g, '')}` : ''}${ICON_SIZE[p.size] ? ` icon-${p.size}` : ''}">${ICON_SVG[p.name] ? iconSvg(ICON_SVG[p.name]) : ICONS[p.name] || iconSvg('<circle cx="12" cy="12" r="3" fill="currentColor"/>')}</span>`; }
         case 'button': return `<span class="${btnClass(p)}">${inline()}</span>`;
         case 'slider': {const min = Number(p.min ?? 0), max = Number(p.max ?? 100), pct = max > min ? Math.max(0, Math.min(100, (Number(p.value ?? min) - min) / (max - min) * 100)) : 0;// As ChatGPT draws it: a pale 24px track, no fill, a 20px thumb kept 2px inside the ends.

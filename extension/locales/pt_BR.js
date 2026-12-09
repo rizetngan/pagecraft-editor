@@ -1,6 +1,7 @@
 // Português (Brasil)
 (globalThis.ChatExportLocales ||= {}).pt_BR = {
   'editor.graphEdit': 'Editar diagrama',
+  'editor.arrowEdit': "Editar texto da seta",
   'editor.arrowAlign': 'Alinhamento da seta',
   'editor.arrowLeft': 'Esquerda',
   'editor.arrowCenter': 'Centro',
@@ -449,6 +450,7 @@
   'dil.badge': '[{0}]',
   'dil.chartEmpty': '[Gráfico: sem dados]',
   'dil.chartEmptyHtml': 'Gráfico (sem dados)',
+  'dil.mermaidSource': "Ver código-fonte",
   'dil.chartData': 'Dados do gráfico',
   'dil.slider': 'Controle deslizante: {0} ({1}–{2})',
   'dil.sliderLabel': 'Controle deslizante',
@@ -716,6 +718,7 @@
   'panel.editLocalTab': "Editar HTML atual",
   'panel.localReading': "Lendo o HTML aberto…",
   'panel.localWrongTab': "Abra um HTML local na aba atual.",
+  'panel.localFileSaveHint': "Edite na página original e salve uma cópia.",
   'panel.localFilePermission': "Nos detalhes da extensão, permita o acesso a URLs de arquivo.",
   'panel.localReadFailed': "Não foi possível ler o arquivo. Confira a permissão de acesso.",
   'panel.localFileSize': "Escolha um HTML de até 20 MB.",
