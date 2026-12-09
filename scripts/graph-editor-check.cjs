@@ -108,6 +108,24 @@ const server=http.createServer((req,res)=>{
   assert.ok(cardFrame,'Mermaid appears in live DIL card');
   try{await cardFrame.waitForFunction(()=>[...document.querySelectorAll('.dil-diagram img')].filter(i=>i.naturalWidth>0).length===2,{timeout:5000});}
   catch(err){console.log(await cardFrame.evaluate(()=>[...document.querySelectorAll('figure,pre')].map(i=>[i.className,i.textContent.slice(0,160),i.querySelector('img')?.naturalWidth])));console.log(await page.evaluate(async source=>({fallback:(await PageCraftDiagram.render(source,'light'))?.slice(0,100),refs:editor.draft.items[0].contentReferences??null,arrows:ChatExportDilRender.cardDiagramSources(editor.draft.items[0].segments[0].tree).length}),fixtures[1]));throw err;}
+  const graphButtons=await cardFrame.$$('[data-dil-graph-path]');assert.equal(graphButtons.length,2);
+  await graphButtons[1].click();
+  const nested=await page.waitForFrame(f=>f.url().endsWith('/diagram-editor.html'));
+  await nested.waitForSelector('[data-graph-ready="1"]',{timeout:15000});
+  await nested.click('#add');await nested.waitForFunction(()=>document.querySelectorAll('.x6-node').length===9);
+  await nested.click('#save');
+  await page.waitForFunction(()=>editor.draft.items[0].dil.visualEdits?.find(op=>op.type==='set-card-diagram')?.diagram?.nodes?.length===9,{timeout:12000});
+  let fresh=null;
+  for(let i=0;i<130&&!fresh;i++){
+   for(const f of page.frames())if(f!==cardFrame&&f.url()==='about:srcdoc'&&await f.$('#root .dil-diagram img')){fresh=f;break;}
+   if(!fresh)await new Promise(r=>setTimeout(r,100));
+  }
+  assert.ok(fresh,'preview rebuilt after card graph edit');
+  cardFrame=fresh;
+  await cardFrame.waitForFunction(()=>[...document.querySelectorAll('.dil-diagram img')].filter(i=>i.naturalWidth>0).length===2);
+  assert.match(await cardFrame.$$eval('.dil-diagram pre code',codes=>codes[1].textContent),/NPC/);
+  assert.doesNotMatch(await cardFrame.$$eval('.dil-diagram pre code',codes=>codes[0].textContent),/NPC/);
+  console.log('PASS: card flowchart opens X6, persists edited graph, preserves adjacent graph');
   const diagrams=await cardFrame.$$eval('.dil-diagram img',imgs=>imgs.map(i=>decodeURIComponent(i.src)));
   assert.match(diagrams[0],/累计净贡献/);assert.match(diagrams[1],/拆解训练/);
   assert.equal((diagrams[1].match(/marker-end="url/g)||[]).length>=11,true,'cycle has its original branches and feedback line');

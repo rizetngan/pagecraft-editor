@@ -89,7 +89,7 @@ export function makeLayout(doc,getScope){
   if(state.bound.has(root))return;
   state.bound.add(root);
   const pair=(live,source)=>{
-   const ns=[...live.children].filter(x=>!x.matches('script,style,template,noscript,br'));
+   const ns=(live===scope.root&&scope.children?scope.children:[...live.children]).filter(x=>!x.matches('script,style,template,noscript,br'));
    const es=(source?.childNodes||[]).filter(x=>x.tagName&&!['script','style','template','noscript','br'].includes(x.tagName));
    // Require exact sibling shape before promising any durable edits in this container.
    if(ns.length!==es.length||ns.some((x,i)=>{
@@ -112,6 +112,7 @@ export function makeLayout(doc,getScope){
  function loc(target,{exact=false,allowEditing=false}={}){
   const excluded=allowEditing?control.replace(',[contenteditable="true"]',''):control;
   if(!target?.closest||target.closest(excluded)||(!allowEditing&&target.isContentEditable))return null;
+  const added=newRows.get(target);if(added)return added;
   const scope=getScope(target);if(!scope)return null;
   index(scope.root,scope);
   for(let el=target;el&&el!==scope.root;el=exact?null:el.parentElement){
@@ -168,7 +169,7 @@ export function makeLayout(doc,getScope){
   if(src.key!==dest.key){
     // The printed handbook stores the three visible chapters in separate HTML fields.
     // Transfer a safe source-backed block between compatible chapter fields atomically.
-    const projectChapter=x=>x.group?.path?.[0]==='projects'&&x.group.path[2]==='tabs'&&['bizHtml','techHtml','pitfallsHtml'].includes(x.group.path[3]);
+    const projectChapter=x=>x.group?.path?.[0]==='projects'&&((x.group.path[2]==='tabs'&&['bizHtml','techHtml','pitfallsHtml'].includes(x.group.path[3]))||['step1_frameworkHtml','step2_flowHtml','step2_diagHtml','step3_details'].includes(x.group.path[2]));
     if(inside||src.table||dest.table||!projectChapter(src)||!projectChapter(dest)||src.group.path[1]!==dest.group.path[1]||
        !rowConfig(src)||!rowConfig(dest)||a.querySelector(shapeControls))throw Error('只能在当前项目的兼容正文区域之间移动整块。');
     const markup=a.cloneNode(true);
@@ -209,7 +210,7 @@ export function makeLayout(doc,getScope){
    if(r.kind!=='layout'&&r.kind!=='document')continue;
    const ref=r.ref??r.src??r.anchor;
    const scope=ref?.group;if(!scope||scope.key==='$static'||ref.el.isConnected||rebuilt.has(scope.key))continue;
-   for(const n of doc.querySelectorAll('#mainContent .prose,#mainContent .qa-body,#mainContent .fold-body,#pitchBody,#mainContent .hero-panel > *')){
+   for(const n of doc.querySelectorAll('#mainContent .prose,#mainContent .qa-body,#mainContent .fold-body,#pitchBody,#mainContent .hero-panel > *,#mainContent .paper-sec-body > *')){
     const here=getScope(n);if(here?.key!==scope.key)continue;
     scopes.get(here.key)?.bound.delete(here.root);index(here.root,here);rebuilt.add(scope.key);break;
    }
@@ -238,8 +239,8 @@ export function makeLayout(doc,getScope){
     const state=scopes.get(ref.key);
     return [...new Set([
       ...(state?.byOffset.values()||[]),
-      ...(ref.group.path?.[0]==='projects'&&ref.group.path[2]==='tabs'?
-        [...doc.querySelectorAll('#sec-biz-wrap > .prose > *,#sec-tech-wrap > .prose > *,#sec-pit-wrap > .prose > *')]
+      ...(ref.group.path?.[0]==='projects'&&['tabs','step1_frameworkHtml','step2_flowHtml','step2_diagHtml','step3_details'].includes(ref.group.path[2])?
+        [...doc.querySelectorAll('#sec-biz-wrap > .prose > *,#sec-tech-wrap > .prose > *,#sec-pit-wrap > .prose > *,#paper-step1 .paper-sec-body > *,#paper-step2 .paper-sec-body > *,#mainContent .detail-sub > .prose > *')]
           .map(el=>loc(el,{exact:true,allowEditing:true})).filter(Boolean):[]),
       ...[...root.querySelectorAll('div,tr')].filter(n=>newRows.has(n)).map(n=>newRows.get(n))
     ])].filter(item=>item.el.isConnected&&!item.el.closest('[hidden]')&&loc(item.el,{exact:true,allowEditing:true})===item)

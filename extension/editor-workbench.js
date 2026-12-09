@@ -106,7 +106,9 @@
         if (block.kind === 'card') {
           const segment = base.segments?.[block.segmentIndex];
           if (!segment || segment.kind !== 'card') continue;
-          const segmentIndex=segments.length;segmentIndexByBlock.set(block.id,segmentIndex);parts.push('\u0000CARD:' + segmentIndex + '\u0000');segments.push(segment);
+          const graphEdits=(base.dil?.visualEdits||[]).filter(op=>op.type==='set-card-diagram'&&op.segmentIndex===block.segmentIndex&&Array.isArray(op.relative)).map(op=>({...op,path:op.relative,graphKey:JSON.stringify(op.path)}));
+          const tree=graphEdits.length?root.ChatExportDilRender?.applyVisualEdits(segment.tree,graphEdits)||segment.tree:segment.tree;
+          const segmentIndex=segments.length;segmentIndexByBlock.set(block.id,segmentIndex);parts.push('\u0000CARD:' + segmentIndex + '\u0000');segments.push(tree===segment.tree?segment:{...segment,tree});
         } else if (block.kind === 'appblock') {
           if (block.token) parts.push(block.token);
         } else if (String(block.raw || '').trim()) parts.push(composeBlockRaw(block));
@@ -281,12 +283,23 @@
       old.dialog.remove();
       old.focus?.focus?.();
     }
-    function openGraph(messageId,blockId){
-      const block=blocks(messageId).find(b=>b.id===blockId),M=root.PageCraftGraph;
+    function openGraph(messageId,blockId,options={}){
+      const block=blocks(messageId).find(b=>b.id===blockId),M=root.PageCraftGraph,item=byMessage(messageId);
       const getUrl=root.chrome?.runtime?.getURL;
       if(!block||!M||!getUrl)return;
-      const src=M.sourceOf(block.raw),original=M.parse(M.sourceOf(block.diagramOriginalRaw||block.raw)||'');
-      const graph=(block.diagramSourceRaw===block.raw&&M.clean(block.diagram))||M.parse(src||'');
+      const card=block.kind==='card';
+      const path=options.path,relative=options.relative;
+      const validPath=value=>Array.isArray(value)&&value.length<=60&&value.every(i=>Number.isInteger(i)&&i>=0);
+      if(card&&(!item?.dil||!validPath(path)||!validPath(relative)||typeof options.source!=='string'||options.source.length>18000))return;
+      if(card){
+        const node=relative.reduce((v,i)=>(Array.isArray(v)?v:v?.children)?.[i],item.segments?.[block.segmentIndex]?.tree);
+        if(!root.ChatExportDilRender?.cardDiagramEntries(node).some(entry=>entry.original===options.source))return;
+      }
+      const src=card?options.source:M.sourceOf(block.raw);
+      const original=M.parse(card?src:M.sourceOf(block.diagramOriginalRaw||block.raw)||'');
+      const editKey=card?JSON.stringify(path):null;
+      const stored=card?[...(item.dil.visualEdits||[])].reverse().find(e=>e.type==='set-card-diagram'&&e.original===src&&JSON.stringify(e.path)===editKey):null;
+      const graph=(card?M.clean(stored?.diagram):(block.diagramSourceRaw===block.raw&&M.clean(block.diagram)))||M.parse(src||'');
       if(!graph)return;
       closeGraph();
       const initialRaw=block.raw,dialog=doc.createElement('dialog'),frame=doc.createElement('iframe');
@@ -303,11 +316,22 @@
         if(!updated||!currentBlock||currentBlock.raw!==initialRaw){closeGraph();return;}
         const raw=M.toFence(updated);if(!raw)return;
         closeGraph();previewEditing=false;previewFocusId=messageId;previewBlockId=blockId;
-        commit(()=>{currentBlock.diagramOriginalRaw??=initialRaw;currentBlock.diagram=updated;currentBlock.raw=raw;currentBlock.diagramSourceRaw=raw;});
+        commit(()=>{
+          if(card){
+            const liveItem=byMessage(messageId);
+            if(!liveItem?.dil)return;
+            const ops=liveItem.dil.visualEdits||=[];
+            const old=ops.findIndex(e=>e.type==='set-card-diagram'&&e.original===src&&JSON.stringify(e.path)===editKey);
+            const op={type:'set-card-diagram',path:[...path],relative:[...relative],segmentIndex:currentBlock.segmentIndex,original:src,source:M.sourceOf(raw),diagram:updated};
+            if(old<0)ops.push(op);else ops[old]=op;
+            liveItem.editorUiDirty=true;return;
+          }
+          currentBlock.diagramOriginalRaw??=initialRaw;currentBlock.diagram=updated;currentBlock.raw=raw;currentBlock.diagramSourceRaw=raw;
+        });
       };
       graphDialog={dialog,listen,focus};
       win.addEventListener('message',listen);dialog.addEventListener('cancel',e=>{e.preventDefault();closeGraph();});
-      frame.addEventListener('load',()=>frame.contentWindow?.postMessage({type:'pc-graph-init',graph,original,theme:current.theme,locale:I18n?.tag||'en'},'*'),{once:true});
+      frame.addEventListener('load',()=>frame.contentWindow?.postMessage({type:'pc-graph-init',graph,original,theme:current.theme,locale:I18n?.tag||'en',documentWidth:Math.max(320,Math.min(1400,Number(options.width)||720))},'*'),{once:true});
       frame.src=root.chrome.runtime.getURL('diagram-editor.html');dialog.append(frame);shadow.append(dialog);dialog.showModal();
     }
     function previewMessage(event){
@@ -336,7 +360,7 @@
         return;
       }
       if(typeof data.id!=='string'||!current.order.includes(data.id))return;
-      if(data.type==='chat-export:edit-diagram'){openGraph(data.id,data.blockId);return;}
+      if(data.type==='chat-export:edit-diagram'||data.type==='chat-export:edit-card-diagram'){openGraph(data.id,data.blockId,data);return;}
       if(data.type==='chat-export:dil-arrow-align'){
         const item=byMessage(data.id),block=blocks(data.id).find(b=>b.id===data.blockId);
         if(!item?.dil||block?.kind!=='card'||!Array.isArray(data.path)||data.path.some(p=>!Number.isInteger(p)||p<0)||!['left','center','right'].includes(data.align))return;

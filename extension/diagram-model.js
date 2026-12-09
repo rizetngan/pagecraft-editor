@@ -5,14 +5,21 @@ const palette = {
  dark:{surface:'#171a21',node:'#102b46',line:'#8297ad',border:'#294967',label:'#c6e3ff',focus:'#82bbf6',hero:'#183c61'},
 };
 const sides=['top','right','bottom','left'], size=140, H=54;
-const sourceOf=(raw)=>{const a=String(raw||'').trim().split(/\r?\n/), head=/^(`{3,}|~{3,})mermaid(?:\s.*)?$/i.exec(a.shift()||'');return head&&a.at(-1)?.trim()===head[1]?a.slice(0,-1).join('\n'):null;};
+const edgeSyntax={'-->':['normal','forward'],'<-->':['normal','both'],'---':['normal','none'],'-.->':['dashed','forward'],'-.-':['dashed','none'],'==>':['thick','forward'],'===':['thick','none'],'<-.->':['dashed','both'],'<==>':['thick','both']};
+const flowHeader=/^\s*(?:graph|flowchart)\s+(?:TB|TD|LR)\b/i;
+const sourceOf=(raw)=>{
+ const a=String(raw||'').trim().split(/\r?\n/),head=/^(`{3,}|~{3,})\s*([\w+#.-]*)(?:\s.*)?$/i.exec(a.shift()||'');
+ const end=a.at(-1)?.trim(),source=a.slice(0,-1).join('\n');
+ if(!head||!end||end[0]!==head[1][0]||end.length<head[1].length||![...end].every(c=>c===end[0]))return null;
+ const lang=head[2].toLowerCase();return lang==='mermaid'||(['','text','plain','plaintext'].includes(lang)&&flowHeader.test(source))?source:null;
+};
 function parse(source){
  const direction=/^\s*(?:graph|flowchart)\s+(TB|TD|LR)\b\s*;?/i.exec(String(source||''));
  if(!direction||source.length>18000||/^\s*%%\{/m.test(source))return null;
  const horizontal=direction[1].toUpperCase()==='LR', dir=horizontal?'LR':'TB';
  const nodes=new Map(), edges=[];
  const lines=source.slice(direction[0].length).split(/\r?\n|;(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(t=>t.trim()).filter(t=>t&&!t.startsWith('%%'));
- const tokens=/^([A-Za-z_][\w-]*?)(?=-->|\s|\[|\(|\{|$)/;
+ const tokens=/^([A-Za-z_][\w-]*?)(?=<-->|<-\.->|<==>|---|-->|-\.->|-\.-|===|==>|\s|\[|\(|\{|$)/;
  const shapes=[['((', '))','circle'],['([','])','pill'],['[',']','rect'],['(',')','round'],['{','}','diamond']];
  function get(line){
   const match=tokens.exec(line);if(!match)return null;
@@ -37,9 +44,9 @@ function parse(source){
  for(let line of lines){
   let a=get(line);if(!a)return null;
   while(a.rest){
-   const link=/^(-->|-\.->|==>)\s*(?:\|([^|\n]*)\|\s*)?/.exec(a.rest);if(!link)return null;
+   const link=/^(<-->|<-\.->|<==>|-->|---|-\.->|-\.-|==>|===)\s*(?:\|([^|\n]*)\|\s*)?/.exec(a.rest);if(!link)return null;
    const b=get(a.rest.slice(link[0].length));if(!b||a.id===b.id)return null;
-   edges.push({id:'e'+(edges.length+1),source:a.id,target:b.id,label:decode((link[2]||'').trim().replace(/^"([\s\S]*)"$/,'$1')),style:link[1]==='-.->'?'dashed':link[1]==='==>'?'thick':'normal',
+   edges.push({id:'e'+(edges.length+1),source:a.id,target:b.id,label:decode((link[2]||'').trim().replace(/^"([\s\S]*)"$/,'$1')),style:edgeSyntax[link[1]][0],direction:edgeSyntax[link[1]][1],
     from:horizontal?'right':'bottom',to:horizontal?'left':'top',vertices:[]});a=b;
   }
  }
@@ -61,7 +68,7 @@ function clean(g){
  }
  for(const e of g.edges){
   if(!e||!/^\w[\w-]{0,99}$/.test(e.id)||edgeIds.has(e.id)||!ids.has(e.source)||!ids.has(e.target)||e.source===e.target)return null;
-  edgeIds.add(e.id);edges.push({id:e.id,source:e.source,target:e.target,label:l(e.label,100),style:['dashed','thick'].includes(e.style)?e.style:'normal',
+  edgeIds.add(e.id);edges.push({id:e.id,source:e.source,target:e.target,label:l(e.label,100),style:['dashed','thick'].includes(e.style)?e.style:'normal',direction:['both','none'].includes(e.direction)?e.direction:'forward',
    from:sides.includes(e.from)?e.from:(g.dir==='LR'?'right':'bottom'),to:sides.includes(e.to)?e.to:(g.dir==='LR'?'left':'top'),
    vertices:Array.isArray(e.vertices)?e.vertices.slice(0,24).map(p=>({x:n(p?.x),y:n(p?.y)})):[]});
  }
@@ -77,8 +84,8 @@ function labelLines(label,w){
  }
  return pieces;
 }
-function fitNode(v){v.w=Math.max(size,Math.min(230,34+Math.max(...String(v.label).split('\n').map(t=>[...t].reduce((a,c)=>a+(/[\u0020-\u007e]/.test(c)?8:14),0)))));v.h=Math.max(H,labelLines(v.label,v.w).length*20+20);if(v.shape==='circle')v.w=v.h=Math.max(v.w,v.h);}
-function layout(g){
+function fitNode(v,compact=false){v.w=Math.max(compact?116:size,Math.min(compact?190:230,34+Math.max(...String(v.label).split('\n').map(t=>[...t].reduce((a,c)=>a+(/[\u0020-\u007e]/.test(c)?8:14),0)))));v.h=Math.max(H,labelLines(v.label,v.w).length*20+20);if(v.shape==='circle')v.w=v.h=Math.max(v.w,v.h);}
+function layout(g,{compact=false}={}){
  const rank=new Map(g.nodes.map(v=>[v.id,0])), incoming=new Map(g.nodes.map(v=>[v.id,0])), exit=new Map(g.nodes.map(v=>[v.id,[]]));
  for(const edge of g.edges){exit.get(edge.source).push(edge);incoming.set(edge.target,incoming.get(edge.target)+1);}
  // Ignore feedback links only when assigning ranks. Keep every link in the model
@@ -102,18 +109,19 @@ function layout(g){
  }
  if(queue.length!==g.nodes.length)return false;
  const ranks=[];
- for(const v of g.nodes){fitNode(v);(ranks[rank.get(v.id)]??=[]).push(v);}
- const horizontal=g.dir==='LR',axis=horizontal?'h':'w',depth=horizontal?'w':'h', gap=34;
+ for(const v of g.nodes){fitNode(v,compact);(ranks[rank.get(v.id)]??=[]).push(v);}
+ const horizontal=g.dir==='LR',axis=horizontal?'h':'w',depth=horizontal?'w':'h',gap=compact?22:34,rankGap=compact?40:52;
  const spans=ranks.map(row=>row.reduce((w,v)=>w+v[axis]+gap,-gap));
  let position=24;const total=Math.max(...spans);
  ranks.forEach((row,i)=>{const d=Math.max(...row.map(v=>v[depth]));let cursor=24+(total-spans[i])/2;
-  for(const v of row){v.x=horizontal?position+(d-v.w)/2:cursor;v.y=horizontal?cursor:position+(d-v.h)/2;cursor+=v[axis]+gap;}position+=d+52;});
+  for(const v of row){v.x=horizontal?position+(d-v.w)/2:cursor;v.y=horizontal?cursor:position+(d-v.h)/2;cursor+=v[axis]+gap;}position+=d+rankGap;});
  const byId=new Map(g.nodes.map(v=>[v.id,v]));
  const near=Math.min(...g.nodes.map(v=>horizontal?v.y:v.x));
  const far=Math.max(...g.nodes.map(v=>horizontal?v.y+v.h:v.x+v.w));
  let firstLane=0,lastLane=0;
  for(const e of g.edges){
   e.vertices=[];
+  e.from=horizontal?'right':'bottom';e.to=horizontal?'left':'top';
   const aNode=byId.get(e.source),bNode=byId.get(e.target),back=feedback.has(e);
   if(!back&&rank.get(e.target)-rank.get(e.source)<2)continue;
   const fromFirst=!back&&(horizontal?aNode.y+aNode.h/2:aNode.x+aNode.w/2)<=(near+far)/2;
@@ -143,6 +151,28 @@ function route(g,e){
  const a=g.nodes.find(v=>v.id===e.source),b=g.nodes.find(v=>v.id===e.target),p=port(a,e.from),q=port(b,e.to);
  return [p,...(e.vertices?.length?e.vertices:elbows(e.from,e.to,p,q)),q];
 }
+function bounds(g,paths=g.edges.map(e=>route(g,e))){
+ const all=paths.flat().concat(g.nodes.flatMap(v=>[{x:v.x,y:v.y},{x:v.x+v.w,y:v.y+v.h}]));
+ const x=Math.min(...all.map(v=>v.x))-15,y=Math.min(...all.map(v=>v.y))-15;
+ return {x,y,w:Math.max(...all.map(v=>v.x))+15-x,h:Math.max(...all.map(v=>v.y))+15-y};
+}
+function applyLayout(graph,preset='auto',documentWidth=720){
+ const before=clean(graph);if(!before)return null;
+ function candidate(dir,compact=false){const g=clean(before);g.dir=dir;return layout(g,{compact})?g:null;}
+ if(preset==='vertical'||preset==='horizontal')return candidate(preset==='vertical'?'TB':'LR');
+ const other=before.dir==='LR'?'TB':'LR';
+ const all=[candidate(before.dir),candidate(other),candidate(before.dir,true),candidate(other,true)].filter(Boolean).map(g=>({g,...bounds(g)}));
+ const px=Number.isFinite(documentWidth)?Math.min(1600,Math.max(280,documentWidth)):720;
+ // Text in the SVG is 14 px before scaling. Keep it at 12 px or above when possible,
+ // preferring the original reading direction and regular spacing if it already fits.
+ return (all.find(x=>x.w<=px*14/12)||all.sort((a,b)=>a.w-b.w||a.h-b.h)[0])?.g||null;
+}
+function labelPoint(points,t=.68){
+ const sizes=points.slice(1).map((p,i)=>Math.hypot(p.x-points[i].x,p.y-points[i].y));
+ let left=sizes.reduce((a,b)=>a+b,0)*t;
+ for(let i=0;i<sizes.length;i++){const s=sizes[i];if(!s)continue;if(left<=s){const a=points[i],b=points[i+1];return {x:a.x+(b.x-a.x)*left/s,y:a.y+(b.y-a.y)*left/s};}left-=s;}
+ return points.at(-1);
+}
 function rounded(raw){
  const ps=raw.filter((p,i)=>!i||p.x!==raw[i-1].x||p.y!==raw[i-1].y);
  return 'M '+ps[0].x+' '+ps[0].y+ps.slice(1).map((p,i)=>{
@@ -155,27 +185,27 @@ function rounded(raw){
 const important=(g,id)=>!g.edges.some(e=>e.source===id)||!g.edges.some(e=>e.target===id)||g.edges.filter(e=>e.target===id).length>1;
 function svg(graph,theme){
  const g=clean(graph);if(!g)return null;const c=palette[theme==='dark'?'dark':'light'],paths=g.edges.map(e=>route(g,e));
- const all=paths.flat().concat(g.nodes.flatMap(v=>[{x:v.x,y:v.y},{x:v.x+v.w,y:v.y+v.h}]));
- const x=Math.min(...all.map(v=>v.x))-15,y=Math.min(...all.map(v=>v.y))-15,w=Math.max(...all.map(v=>v.x))+15-x,h=Math.max(...all.map(v=>v.y))+15-y;
+ const {x,y,w,h}=bounds(g,paths);
  const edges=g.edges.map((e,i)=>{
-  const r=paths[i],p=r[Math.floor(r.length/2)],q=r[Math.floor((r.length-1)/2)];const xx=(p.x+q.x)/2,yy=(p.y+q.y)/2-5;
+  const r=paths[i],labelPosition=labelPoint(r),xx=labelPosition.x,yy=labelPosition.y-5;
   const label=e.label?'<text x="'+xx+'" y="'+yy+'" fill="'+c.label+'" stroke="'+c.surface+'" stroke-width="4" paint-order="stroke" font-size="12" text-anchor="middle">'+esc(e.label)+'</text>':'';
-  return '<path d="'+rounded(r)+'" fill="none" stroke="'+c.line+'" stroke-width="'+(e.style==='thick'?2.6:1.3)+'" stroke-linejoin="round" marker-end="url(#arrow)"'+(e.style==='dashed'?' stroke-dasharray="5 4"':'')+'/>'+label;
+  return '<path d="'+rounded(r)+'" fill="none" stroke="'+c.line+'" stroke-width="'+(e.style==='thick'?2.6:1.3)+'" stroke-linejoin="round"'+(e.direction==='both'?' marker-start="url(#arrow)"':'')+(e.direction==='none'?'':' marker-end="url(#arrow)"')+(e.style==='dashed'?' stroke-dasharray="5 4"':'')+'/>'+label;
  }).join('');
  const nodes=g.nodes.map(v=>{
   const cx=v.x+v.w/2,cy=v.y+v.h/2,hero=important(g,v.id),r=v.shape==='pill'?v.h/2:13, fill=hero?c.hero:c.node,stroke=hero?c.focus:c.border;
   const shape=v.shape==='circle'?'<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+v.w/2+'" ry="'+v.h/2+'"':v.shape==='diamond'?'<polygon points="'+cx+','+v.y+' '+(v.x+v.w)+','+cy+' '+cx+','+(v.y+v.h)+' '+v.x+','+cy+'"':'<rect x="'+v.x+'" y="'+v.y+'" width="'+v.w+'" height="'+v.h+'" rx="'+r+'"';
   const lines=labelLines(v.label,v.w);return shape+' fill="'+fill+'" stroke="'+stroke+'" stroke-width="1"/><text text-anchor="middle" font-size="14" fill="'+c.label+'" font-weight="'+(hero?'650':'540')+'">'+lines.map((t,i)=>'<tspan x="'+cx+'" y="'+(cy+(i-(lines.length-1)/2)*20+5)+'">'+esc(t)+'</tspan>').join('')+'</text>';
  }).join('');
- return '<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="'+[x,y,w,h].join(' ')+'" font-family="system-ui, Microsoft YaHei UI, sans-serif" role="img"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 1L6.5 4 0 7z" fill="'+c.line+'"/></marker></defs>'+edges+nodes+'</svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="'+[x,y,w,h].join(' ')+'" font-family="system-ui, Microsoft YaHei UI, sans-serif" role="img"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 1L6.5 4 0 7z" fill="'+c.line+'"/></marker></defs>'+edges+nodes+'</svg>';
 }
 function image(g,theme){const s=svg(g,theme);return s?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s):null;}
 const encode=x=>String(x).replace(/[&"<>\[\]{}|`#]/g,c=>'&#'+c.codePointAt(0)+';').replace(/\r?\n/g,'<br/>');
 function toFence(g){
  const a=clean(g);if(!a)return '';
+ const token=e=>Object.keys(edgeSyntax).find(k=>edgeSyntax[k][0]===e.style&&edgeSyntax[k][1]===e.direction)||'-->';
  const shape={rect:['[',']'],round:['(',')'],pill:['([','])'],circle:['((', '))'],diamond:['{','}']};
- return ['```mermaid','flowchart '+a.dir,...a.nodes.map(v=>v.id+shape[v.shape][0]+'"'+encode(v.label)+'"'+shape[v.shape][1]),...a.edges.map(e=>e.source+' '+(e.style==='thick'?'==>':e.style==='dashed'?'-\.->':'-->')+(e.label?'|'+encode(e.label)+'|':'')+' '+e.target),'```'].join('\n');
+ return ['```mermaid','flowchart '+a.dir,...a.nodes.map(v=>v.id+shape[v.shape][0]+'"'+encode(v.label)+'"'+shape[v.shape][1]),...a.edges.map(e=>e.source+' '+token(e)+(e.label?'|'+encode(e.label)+'|':'')+' '+e.target),'```'].join('\n');
 }
-const api={palette,sourceOf,parse,clean,layout,fitNode,labelLines,route,elbows,important,image,svg,toFence};
+const api={palette,sourceOf,parse,clean,layout,applyLayout,bounds,fitNode,labelLines,route,elbows,important,image,svg,toFence};
 root.PageCraftGraph=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

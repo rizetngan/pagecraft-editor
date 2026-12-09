@@ -29,7 +29,7 @@
       await fonts(doc);
       const fontsDone = performance.now();
       const chunks=render.segments(tree);
-      const sources=render.cardDiagramSources(chunks.filter(s=>s.kind==='card').map(s=>s.tree));
+      const sources=render.cardDiagramEntries(chunks.filter(s=>s.kind==='card').map(s=>s.tree));
       const diagrams=sources.length?await root.PageCraftDiagram?.renderAll(sources,'light',new URL('diagram-render.html',doc.URL).href):null;
       const segments = await Promise.all(chunks.map(async segment => {
         if (segment.kind !== 'card') return segment;

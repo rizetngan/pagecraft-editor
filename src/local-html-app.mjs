@@ -21,14 +21,27 @@ const state=()=>({source,groupId,fieldId});
 const record=(stack,s)=>{stack.push(s);while(stack.length>20||stack.reduce((a,b)=>a+b.source.length,0)>28e6&&stack.length>1)stack.shift();};
 const btn=(text,className,action)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.className=className;b.onclick=action;return b;};
 const classify=(p)=>p.at(-1)?.endsWith('Html')?'rich':'text';
-const label={title:'标题',subtitle:'副标题',careerArcHtml:'职业主线',stageTransitionsHtml:'阶段过渡',techTimelineHtml:'技术路线',mgmtEvolutionHtml:'管理进阶',metricsMasterHtml:'指标总表',coreCompetencyHtml:'核心胜任力',name:'名称',period:'时间',role:'角色',domain:'业务领域',tagline:'摘要',overviewHtml:'公司概览',stage:'阶段',oneLiner:'项目简介',resumeExprHtml:'简历表述',pitchHtml:'口述稿',bizHtml:'业务与产品',techHtml:'技术与架构',pitfallsHtml:'落地与踩坑',heroCardHtml:'头图',summaryCardsHtml:'摘要图示',q:'问题',aHtml:'回答'};
+const label={studyGuideHtml:'阅读顺序',crossCompanyDiagramsHtml:'跨公司对照图',handoffDiagramHtml:'项目衔接图',studyOrderTip:'阅读顺序说明',step1_frameworkHtml:'项目概览与系统结构',step2_flowHtml:'业务与系统主流程',step2_diagHtml:'主流程图',summary:'核心结论',bodyHtml:'详细正文',title:'标题',subtitle:'副标题',careerArcHtml:'职业主线',stageTransitionsHtml:'阶段过渡',techTimelineHtml:'技术路线',mgmtEvolutionHtml:'管理进阶',metricsMasterHtml:'指标总表',coreCompetencyHtml:'核心胜任力',name:'名称',period:'时间',role:'角色',domain:'业务领域',tagline:'摘要',overviewHtml:'公司概览',stage:'阶段',oneLiner:'项目简介',resumeExprHtml:'简历表述',pitchHtml:'口述稿',bizHtml:'业务与产品',techHtml:'技术与架构',pitfallsHtml:'落地与踩坑',heroCardHtml:'头图',summaryCardsHtml:'摘要图示',q:'问题',aHtml:'回答'};
 function buildGroups(d){
   const fields=(obj,path,keys)=>keys.filter(k=>typeof obj?.[k]==='string').map(k=>({path:[...path,k],name:label[k]||k,value:obj[k],kind:classify([...path,k])}));
   const qs=(arr,path,prefix)=>Array.isArray(arr)?arr.flatMap((o,i)=>o&&typeof o.q==='string'?[{id:path.join('/')+'/'+i,name:prefix+' · '+o.q,fields:fields(o,[...path,i],['q','aHtml']),drop:[...path,i]}]:[]):[];
-  return [{id:'global',name:'全局总览',fields:fields(d.global,['global'],['title','subtitle','careerArcHtml','stageTransitionsHtml','techTimelineHtml','mgmtEvolutionHtml','metricsMasterHtml','coreCompetencyHtml'])},
+  return [{id:'global',name:'全局总览',fields:fields(d.global,['global'],['title','subtitle','studyGuideHtml','crossCompanyDiagramsHtml','careerArcHtml','stageTransitionsHtml','techTimelineHtml','mgmtEvolutionHtml','metricsMasterHtml','coreCompetencyHtml'])},
     ...qs(d.global.globalQa,['global','globalQa'],'全局问答'),
-    ...d.companies.flatMap((c,i)=>c&&typeof c==='object'?[{id:'company/'+i,name:'公司 · '+(c.name||i+1),fields:fields(c,['companies',i],['name','period','role','domain','tagline','overviewHtml'])}]:[]),
-    ...d.projects.flatMap((p,i)=>{if(!p||typeof p!=='object')return [];const pp=['projects',i];return [{id:'project/'+i,name:'项目 · '+(p.title||i+1),fields:[...fields(p,pp,['title','period','stage','oneLiner','resumeExprHtml','pitchHtml']),...fields(p.tabs,[...pp,'tabs'],['bizHtml','techHtml','pitfallsHtml']),...fields(p,pp,['heroCardHtml','summaryCardsHtml'])]},...qs(p.tabs?.qa,[...pp,'tabs','qa'],p.title||'项目问答')];})].filter(g=>g.fields.length);
+    ...d.companies.flatMap((c,i)=>c&&typeof c==='object'?[{id:'company/'+i,name:'公司 · '+(c.name||i+1),fields:fields(c,['companies',i],['name','period','role','domain','tagline','overviewHtml','studyOrderTip','handoffDiagramHtml'])}]:[]),
+    ...d.projects.flatMap((p,i)=>{
+      if(!p||typeof p!=='object')return [];
+      const pp=['projects',i],qRoot=p.step4_output?'step4_output':'tabs';
+      const name=p.title||'项目';
+      const primary={id:'project/'+i,name:'项目 · '+(p.title||i+1),fields:[
+        ...fields(p,pp,['title','period','stage','oneLiner','step1_frameworkHtml','step2_flowHtml','step2_diagHtml','resumeExprHtml','pitchHtml']),
+        ...fields(p.step4_output,[...pp,'step4_output'],['resumeExprHtml','pitchHtml']),
+        ...fields(p.tabs,[...pp,'tabs'],['bizHtml','techHtml','pitfallsHtml']),
+        ...fields(p,pp,['heroCardHtml','summaryCardsHtml'])
+      ]};
+      const sections=[['data','数据结构与标识关联'],['tech','技术选型与实现机制'],['execution','实施计划与常见问题处理'],['metrics','验收指标与统计口径']]
+        .map(([key,title])=>({id:'project/'+i+'/'+key,name:name+' · '+title,fields:fields(p.step3_details?.[key],[...pp,'step3_details',key],['summary','bodyHtml'])}));
+      return [primary,...sections,...qs(p[qRoot]?.qa,[...pp,qRoot,'qa'],p.title||'项目问答')];
+    })].filter(g=>g.fields.length);
 }
 let groups=[],currentGroup=null,isRich=false;
 let inline=null, syncTimer=0;

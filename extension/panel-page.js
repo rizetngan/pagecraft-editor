@@ -88,23 +88,29 @@
   localHtml.type='button';
   localHtml.textContent=t('panel.openLocalHtml');
   localHtml.addEventListener('click',async()=>{await chrome.tabs.create({url:chrome.runtime.getURL('local-html.html')});window.close();});
-  const localRow=document.createElement('div');localRow.style.cssText='margin:9px 12px 0;';localRow.append(localHtml);$('hero').after(localRow);
-  if(localFileUrl(tab?.url)){
-    const live=document.createElement('button');live.type='button';live.className='xb pri';live.textContent=t('panel.editLocalTab');
-    live.onclick=async()=>{
-      live.disabled=true;say(t('panel.localReading'));
-      try{await openLocalTab();window.close();}
-      catch(e){say(e.message||t('panel.localReadFailed'),true);}
-      finally{live.disabled=false;}
-    };
-    localRow.style.display='flex';localRow.style.gap='6px';localRow.prepend(live);
-  }else if(!chatTab(tab)){
-    const guide=document.createElement('button');guide.type='button';guide.className='xb ghost';guide.textContent=t('panel.localFileSettings');
-    guide.onclick=()=>chrome.tabs.create({url:'chrome://extensions/?id='+chrome.runtime.id});
-    if(chrome.extension?.isAllowedFileSchemeAccess)chrome.extension.isAllowedFileSchemeAccess().then(ok=>{if(!ok)localRow.append(guide);}).catch(()=>{});
-  }
+  const localRow=document.createElement('div');localRow.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:9px 12px 0;';
+  localRow.append(localHtml);$('hero').after(localRow);
+  const live=document.createElement('button');live.type='button';live.className='xb pri';live.textContent=t('panel.editLocalTab');
+  live.onclick=async()=>{
+    live.disabled=true;say(t('panel.localReading'));
+    try{await openLocalTab();window.close();}
+    catch(e){say(e.message||t('panel.localReadFailed'),true);}
+    finally{live.disabled=false;}
+  };
+  const guide=document.createElement('button');guide.type='button';guide.className='xb pri';guide.textContent=t('panel.localFileSettings');
+  guide.onclick=()=>chrome.tabs.create({url:'chrome://extensions/?id='+chrome.runtime.id});
+  let fileAccess=null;
+  if(!chatTab(tab))try{fileAccess=await chrome.extension.isAllowedFileSchemeAccess();}catch{}
+  const currentLocal=localFileUrl(tab?.url);
+  if(currentLocal&&fileAccess) localRow.prepend(live);
+  else if(!chatTab(tab)&&fileAccess===false) localRow.prepend(guide);
   const hero=$('hero');
   function drawHero(){
+    if(currentLocal||(!chatTab(tab)&&fileAccess===false&&!tab?.url)){
+      const hint=esc(t(fileAccess?'panel.localFileSaveHint':'panel.localFilePermission'));
+      hero.innerHTML='<div class="xt">'+esc(t('panel.editLocalTab'))+'</div><div class="xm">'+hint+'</div>';
+      return;
+    }
     if(!chatTab(tab)||summary?.page==='other'){
       hero.innerHTML=`<div class="xk">${esc(t('panel.thisTab'))}</div><div class="xt">${esc(t('panel.notChat'))}</div><div class="xm">${esc(t('panel.notChatHint'))}</div><div class="xbtns"><button class="xb ghost" id="openChat" type="button">${icon('ext')}${esc(t('panel.openChatGPT'))}</button></div>`;
       $('openChat').onclick=()=>{if(chatTab(tab))chrome.tabs.update(tab.id,{url:'https://chatgpt.com/'});else chrome.tabs.create({url:'https://chatgpt.com/'});window.close();};return;}

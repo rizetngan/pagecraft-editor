@@ -718,6 +718,7 @@
   'panel.editLocalTab': "編輯目前的 HTML",
   'panel.localReading': "正在讀取目前的 HTML…",
   'panel.localWrongTab': "請先在目前分頁開啟本機 .html 檔案。",
+  'panel.localFileSaveHint': '在目前頁面直接編輯，另存 HTML 副本，原檔不會被覆蓋。',
   'panel.localFilePermission': "請在擴充功能詳細資料中開啟「允許存取檔案網址」。",
   'panel.localReadFailed': "無法讀取檔案，請檢查檔案網址存取權限。",
   'panel.localFileSize': "請選擇 20 MB 以下的 HTML。",

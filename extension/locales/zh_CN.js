@@ -718,6 +718,7 @@
   'panel.editLocalTab': '编辑当前 HTML',
   'panel.localReading': '正在读取当前 HTML…',
   'panel.localWrongTab': '请先在当前标签页打开本地 .html 文件。',
+  'panel.localFileSaveHint': '在当前页面直接编辑，另存 HTML 副本，原文件不会被覆盖。',
   'panel.localFilePermission': '请在扩展详情里开启【允许访问文件网址】。',
   'panel.localReadFailed': '未能读取当前文件，请确认已允许访问文件网址。',
   'panel.localFileSize': '请选择 20 MB 以内的 HTML。',

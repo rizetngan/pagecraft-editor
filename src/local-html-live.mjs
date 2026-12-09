@@ -1,3 +1,4 @@
+import {parseFragment} from 'parse5';
 import {inspect,field,dropArrayItem,component,editText,patches,removeBlock,swapImage,blocks} from './local-html-engine.mjs';
 import {diffChars} from 'diff';
 import {makeLayout,writeLayout} from './local-html-layout.mjs';
@@ -5,6 +6,7 @@ import {mountTableEdges} from './local-html-table-ui.mjs';
 import {mountGutter} from './local-html-gutter.mjs';
 import {makeDocumentTools,markupOf,restoreMarkup} from './local-html-doc.mjs';
 import {mountDocUI} from './local-html-doc-ui.mjs';
+import {mountLocalGraphs} from './local-html-diagram.mjs';
 
 const editableTags='h1,h2,h3,h4,h5,h6,p,li,td,th,dd,dt,figcaption,blockquote,pre,img,svg,[id]';
 const readText=(root)=>{
@@ -43,6 +45,31 @@ function replayText(el,from,to){
     else r.n.nodeValue=next;
   }
 }
+// Newer handbooks render some independent JSON fields as adjacent siblings.
+// Assign source offsets to each field without inserting wrappers into the user's DOM.
+const mergedFields=new WeakMap();
+const unbound=['script','style','template','noscript','br'];
+function scopedFields(target,root,data,paths){
+  if(!root?.contains(target)||root===target)return null;
+  let mappings=mergedFields.get(root);
+  if(!mappings){
+    const live=[...root.children].filter(el=>!unbound.includes(el.localName));
+    let at=0;mappings=[];
+    for(const path of paths){
+      const text=path?nested(data,path):'<hr>';
+      const parsed=typeof text==='string'?parseFragment(text).childNodes.filter(el=>el.tagName&&!unbound.includes(el.tagName)):[];
+      const nodes=live.slice(at,at+parsed.length);at+=parsed.length;
+      if(nodes.length!==parsed.length||nodes.some((el,i)=>{
+        const ast=parsed[i],id=ast.attrs?.find(a=>a.name==='id')?.value??null,actual=el.getAttribute('id');
+        return el.localName!==ast.tagName||id!==actual&&!(id===null&&/^toc-h-\d+$/.test(actual??'')&&el.matches('h3,h4'));
+      }))return null;
+      if(path&&nodes.length)mappings.push({el:root,path,rich:true,children:nodes});
+    }
+    if(at!==live.length)return null;
+    mergedFields.set(root,mappings);
+  }
+  return mappings.find(binding=>binding.children.some(el=>el.contains(target)))??null;
+}
 function locateKnown(target,data){
   const main=target.closest('#mainContent');if(!main)return null;
   const nav=target.ownerDocument.querySelector('#sidebarNav [data-nav].active');
@@ -50,7 +77,7 @@ function locateKnown(target,data){
   if(qa){
     const uid=qa.dataset.qaUid;let p;
     if(/^global_\d+$/.test(uid))p=['global','globalQa',Number(uid.split('_').at(-1))];
-    else {const m=uid.match(/^(.+)_qa_(\d+)$/);const j=m?data.projects.findIndex(o=>o.id===m[1]):-1;if(j>=0)p=['projects',j,'tabs','qa',Number(m[2])];}
+    else {const m=uid.match(/^(.+)_qa_(\d+)$/);const j=m?data.projects.findIndex(o=>o.id===m[1]):-1;if(j>=0)p=['projects',j,Array.isArray(data.projects[j].step4_output?.qa)?'step4_output':'tabs','qa',Number(m[2])];}
     if(p){
       const head=qa.querySelector('.qa-q > div'),body=qa.querySelector('.qa-body');
       if(head?.contains(target))return {el:head,path:[...p,'q'],prefix:head.textContent.match(/^\d+\. /)?.[0]||'',qa,qaPath:p};
@@ -78,6 +105,27 @@ function locateKnown(target,data){
   if(pi>=0){
     const path=['projects',pi];
     if(title||subtitle)return {el:title||subtitle,path:[...path,title?'title':'oneLiner']};
+    const project=data.projects[pi];
+    for(const [id,field] of [['#sec-step1','step1_frameworkHtml'],['#sec-step2','step2_flowHtml']]){
+      const content=paperBody(id);
+      const q=field==='step2_flowHtml'&&project.step2_diagHtml?
+        scopedFields(target,content,data,[[...path,field],[...path,'step2_diagHtml']]):
+        typeof project[field]==='string'?pick(content,[...path,field],true):null;
+      if(q)return q;
+    }
+    for(const [i,key] of ['data','tech','execution','metrics'].entries()){
+      if(!project.step3_details?.[key])continue;
+      const row=main.querySelector('#sec-3-'+(i+1))?.closest('.detail-sub');
+      const summary=row?.querySelector(':scope > .key-takeaway');
+      const q=pick(summary,[...path,'step3_details',key,'summary'],false,summary?.querySelector(':scope > strong')?.textContent??'')||
+        pick(row?.querySelector(':scope > .prose'),[...path,'step3_details',key,'bodyHtml'],true);
+      if(q)return q;
+    }
+    const metric=target.closest('.metrics-strip .ms-item');
+    if(metric){const idx=[...metric.parentElement.children].indexOf(metric);if(project.keyMetrics?.[idx]){
+      const q=pick(metric.querySelector('.ms-val'),[...path,'keyMetrics',idx,'value'])||pick(metric.querySelector('.ms-lbl'),[...path,'keyMetrics',idx,'label']);if(q)return q;
+    }}
+
     for(const [id,field] of [['#sec-biz','bizHtml'],['#sec-tech','techHtml'],['#sec-pit','pitfallsHtml']]){
       const q=pick(paperBody(id),[...path,'tabs',field],true);if(q)return q;
     }
@@ -85,7 +133,7 @@ function locateKnown(target,data){
     const current=main.querySelector('[data-ptab].active')?.dataset.ptab;
     if(body?.contains(target)&&['biz','tech','pitfalls'].includes(current))return {el:body,path:[...path,'tabs',current+'Html'],rich:true};
     const pitch=main.querySelector('#pitchBody'),mode=main.querySelector('[data-pm].active')?.dataset.pm;
-    if(pitch?.contains(target))return {el:pitch,path:[...path,mode==='pitch'?'pitchHtml':'resumeExprHtml'],rich:true};
+    if(pitch?.contains(target))return {el:pitch,path:[...path,...(project.step4_output?['step4_output']:[]),mode==='pitch'?'pitchHtml':'resumeExprHtml'],rich:true};
     const hero=main.querySelector('.hero-panel');
     if(hero?.contains(target)){
       const siblings=[...hero.children],marked=siblings.findIndex(n=>n.classList.contains('pitch-box'));
@@ -98,11 +146,24 @@ function locateKnown(target,data){
   if(ci>=0){
     const path=['companies',ci];
     if(title||subtitle)return {el:title||subtitle,path:[...path,title?'name':'tagline']};
-    const q=pick(paperBody('#comp-bg'),[...path,'overviewHtml'],true);if(q)return q;
+    const comp=paperBody('#comp-bg'), tip=comp?.querySelector(':scope > .order-tip');
+    const q=pick(comp?.querySelector(':scope > .prose')||comp,[...path,'overviewHtml'],true)||
+      pick(tip,[...path,'studyOrderTip'],false,tip?.querySelector(':scope > strong')?.textContent??'');
+    if(q&&(!data.companies[ci].handoffDiagramHtml||q.el!==comp))return q;
+    if(comp&&data.companies[ci].handoffDiagramHtml){
+      const original=comp.querySelector(':scope > .prose');
+      const diagrams=[...comp.children].filter(el=>el!==original&&el!==tip);
+      if(diagrams.some(el=>el.contains(target)))return {el:comp,path:[...path,'handoffDiagramHtml'],rich:true,children:diagrams};
+    }
     // Earlier versions included a fixed heading in the same prose wrapper; resolve its sourced children individually.
   }
+  if(!pid&&ci<0&&nav?.dataset.nav==='home'&&typeof data.global.studyGuideHtml==='string'){
+    const q=pick(paperBody('#home-guide'),['global','studyGuideHtml'],true);if(q)return q;
+  }
   if(!pid&&ci<0&&nav?.dataset.nav==='compare'){
-    for(const [id,field] of [['#cmp-tech','techTimelineHtml'],['#cmp-mgmt','mgmtEvolutionHtml'],['#cmp-metrics','metricsMasterHtml']]){
+    const arc=scopedFields(target,paperBody('#cmp-arc'),data,[['global','careerArcHtml'],null,['global','stageTransitionsHtml'],null,['global','coreCompetencyHtml']]);
+    if(arc)return arc;
+    for(const [id,field] of [['#cmp-evo','crossCompanyDiagramsHtml'],['#cmp-tech','techTimelineHtml'],['#cmp-mgmt','mgmtEvolutionHtml'],['#cmp-metrics','metricsMasterHtml']]){
       const q=pick(paperBody(id),['global',field],true);if(q)return q;
     }
   }
@@ -128,7 +189,7 @@ function makeNotice(doc,fn){
  }
  aside.append(status);doc.documentElement.append(box);return {box,controls,status};
 }
-export function startLive(doc,raw,bom,name){
+export function startLive(doc,raw,bom,name,{graphEditorUrl=globalThis.chrome?.runtime?.getURL?.('diagram-editor.html')}={}){
  const root=inspect(raw),data=root.data, model=new Map(), undo=[],redo=[];
  const staticTree=!data?component(raw,{tree:root.tree}):null;
  const richCache=new Map();
@@ -141,13 +202,14 @@ export function startLive(doc,raw,bom,name){
    const b=locateKnown(t,data);
    if(!b?.rich)return null;
    const source=nested(data,b.path);
-   return typeof source==='string'?{root:b.el,raw:source,key:b.path.join('/'),path:b.path}:null;
+   return typeof source==='string'?{root:b.el,raw:source,key:b.path.join('/'),path:b.path,children:b.children}:null;
  });
  let noteTimer;
  const note=s=>{ui.status.textContent=s;scope.clearTimeout(noteTimer);noteTimer=scope.setTimeout(()=>{ui.status.textContent='';},4200);};
  function buttons(){
    ui.controls.undo.disabled=!undo.length;ui.controls.redo.disabled=!redo.length;
  }
+ const graphs=mountLocalGraphs(doc,{layout,commit:commitDocs,flush:finish,note,signal:abort.signal,editorUrl:graphEditorUrl});
  const layoutStyle=doc.createElement('style');
  layoutStyle.textContent='[data-ce-moving-block]{outline:2px dashed #326bdf!important;outline-offset:2px!important}';
  doc.documentElement.append(layoutStyle);
@@ -268,6 +330,7 @@ export function startLive(doc,raw,bom,name){
        if(rs.length===1)return {...known,el:graphic,scopeEl:known.el,entry:rs[0],original,image:graphic.localName==='img',graphic:true};
        return null;
      }
+      if(known.children)return null; // Only source-bound child blocks may be edited in a mixed field container.
      const box=known.rich?rich(known.path):null;
      const key='field:'+known.path.join('/');
      const now=readText(known.el).value;
@@ -338,10 +401,14 @@ export function startLive(doc,raw,bom,name){
  function pick(e){
    if(e.button!==0||floating(e)||gutter.isMoving()||!e.target.closest)return;
    const target=e.target;
-   let editable=target.closest('p,h1,h2,h3,h4,h5,h6,li,blockquote,td,th,figcaption,.ce-image-caption');
+   if(graphs.target(target)){finish();return;}
+   const cardText=target.closest('.native-card :is(span,div)');
+   const inline='span,strong,b,em,i,u,mark,code,sub,sup,br';
+   const safeCardText=cardText?.textContent.trim()&&[...cardText.children].every(n=>n.matches(inline)&&!n.querySelector('img,svg,button,a[href],input,select,textarea,iframe'))?cardText:null;
+   let editable=safeCardText||target.closest('p,h1,h2,h3,h4,h5,h6,li,blockquote,td,th,figcaption,.ce-image-caption');
    if(!editable)for(let el=target;el&&el!==doc.body;el=el.parentElement)if(layout.isTextRow(el)){editable=el;break;}
-   const richLeaf=data&&editable&&editable.closest('.paper-sec-body.prose,.qa-body,#pitchBody')&&locateKnown(editable,data)?.rich;
-   const owner=editable&&(managed(editable)??(richLeaf||layout.isTextRow(editable)||editable.closest('table,figure,.ce-inline-figure')?docTools.locate(editable):null));
+   const richLeaf=data&&editable&&editable.closest('.paper-sec-body,.qa-body,#pitchBody')&&locateKnown(editable,data)?.rich;
+   const owner=editable&&(managed(editable)??(richLeaf||layout.isTextRow(editable)||editable.closest('table,figure,.ce-inline-figure')?docTools.locate(editable)??(safeCardText&&richLeaf?layout.reference(editable):null):null));
    if(owner&&(richLeaf||owner.new&&owner.custom||managed(editable)||editable.closest('table'))&&!target.closest('img,svg,a[href],button,input,select,textarea')){
      if(!current?.b.el.contains(target))start({el:editable,documentRef:owner},e.clientX,e.clientY);
      if(editable.matches('td,th')){tableCell=editable;tableEdges.select(editable);const info=docTools.docInfo(editable);if(info?.table)gutter.notifySelection({ref:layout.line(layout.loc(editable,{allowEditing:true})),binding:{el:editable,docInfo:info},el:editable});}return;
@@ -365,6 +432,7 @@ export function startLive(doc,raw,bom,name){
  }
  function click(e){
    if(floating(e))return;
+   const graph=graphs.target(e.target);if(graph){e.preventDefault();e.stopPropagation();graphs.open(graph);return;}
    if(e.altKey&&e.target.closest('a[href]')){e.preventDefault();e.stopPropagation();return;}
    if(current?.b.el.contains(e.target)&&e.target.closest('[data-open-proj],.qa-head')){e.preventDefault();e.stopPropagation();}
  }
@@ -446,7 +514,7 @@ export function startLive(doc,raw,bom,name){
        let value=writeLayout(source.raw,edits,layoutOps,composites);
        // The handbook assigns IDs to headings in its TOC at render time. Keep them
        // in the live view, but never persist newly introduced runtime IDs.
-       if(source.path&&source.root?.matches('.paper-sec-body,.qa-body,#pitchBody')){
+       if(source.path&&source.root?.matches('.paper-sec-body,.paper-sec-body .prose,.qa-body,#pitchBody')){
          const originalIds=new Set([...source.raw.matchAll(/\bid\s*=\s*["'](toc-h-\d+)["']/gi)].map(x=>x[1]));
          value=value.replace(/(<h[34]\b[^>]*?)\s+id=["'](toc-h-\d+)["']/gi,(all,head,id)=>originalIds.has(id)?all:head);
        }
@@ -579,7 +647,7 @@ export function startLive(doc,raw,bom,name){
    if(rebuilt.size)for(const r of model.values())if(r.kind==='document'&&rebuilt.has(r.key)&&r.ref.el.isConnected)applyRecord(r);
  });
  observer.observe(doc.body,{childList:true,subtree:true});buttons();
- note('点正文直接改；移到块左侧可插入或拖动。Ctrl+S 另存副本。');
+ note(doc.querySelector('.pc-diagram details pre code')?'点正文或关系图即可编辑。Ctrl+S 另存副本。':'点正文直接改；移到块左侧可插入或拖动。Ctrl+S 另存副本。');
  return {finish,exportSource,apply:action,notice:ui.box,gutter:gutter.host,tableSurface:tableEdges.host,docSurface:docUi.host,docTools,layout,commitLayout,setStatus:note};
 }
 const liveKey='__chatExportLocalLive';

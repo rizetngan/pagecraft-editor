@@ -225,7 +225,8 @@
         return;
       }
       const message = data.messages[f.msg] || {};
-      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, diagrams:message.diagrams, blocks:message.blocks, text:data.dilText, theme:data.theme, editorPreview:!!data.editorPreview, blockId:f.host.dataset.editorBlockId||null}, '*');
+      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, diagrams:message.diagrams, editableDiagrams:message.editableDiagrams, blocks:message.blocks, text:data.dilText, theme:data.theme, editorPreview:!!data.editorPreview, blockId:f.host.dataset.editorBlockId||null}, '*');
+      else if(d.type==='dil:edit-diagram'&&data.editorPreview){const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId&&Array.isArray(d.path)&&typeof d.source==='string')window.parent.postMessage({type:'chat-export:edit-card-diagram',id,blockId,path:d.path,relative:d.relative,source:d.source,width:d.width},'*');}
       else if (d.type === 'dil:select-text' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId)window.parent.postMessage({type:'chat-export:select-block',id,blockId},'*');}
       else if (d.type === 'dil:edit-text' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId&&Array.isArray(d.path))window.parent.postMessage({type:'chat-export:dil-edit-text',id,blockId,path:d.path,value:String(d.value??''),arrow:d.arrow===true},'*');}
       else if(d.type==='dil:arrow-align'&&data.editorPreview){const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId)window.parent.postMessage({type:'chat-export:dil-arrow-align',id,blockId,path:d.path,align:d.align},'*');}
@@ -446,7 +447,7 @@
       const editDiagram=event.target.closest?.("[data-pc-edit-diagram]");
       if(editDiagram){
         const item=editDiagram.closest("[data-message-id]");
-        if(item){event.preventDefault();parentWindow.postMessage({type:"chat-export:edit-diagram",id:item.dataset.messageId,blockId:editDiagram.dataset.pcEditDiagram},"*");}
+        if(item){event.preventDefault();parentWindow.postMessage({type:"chat-export:edit-diagram",id:item.dataset.messageId,blockId:editDiagram.dataset.pcEditDiagram,width:Math.round(editDiagram.closest('figure').getBoundingClientRect().width)},"*");}
         return;
       }
       const deleteUi=event.target.closest?.("[data-editor-remove-ui]");
@@ -652,9 +653,10 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
       }else html=sanitize(toHtml(md),doc,nonce);
       // The code block's copy button goes in after the filter, which drops every button.
       html = html.replace(new RegExp(`<x-slot data-k="${nonce}" data-copy="1"></x-slot>`, 'g'), `<button type="button" class="copy">${escapeHtml(t('html.copy'))}</button>`);
-      const chartSources=R.cardDiagramSources(cardTrees.map(s=>s.tree));
+      const chartSources=R.cardDiagramEntries(cardTrees.map(s=>s.tree)), model=root.PageCraftGraph;
+      const editableDiagrams=input.editorPreview&&model?chartSources.filter(e=>model.clean(e.model)||model.parse(e.source)).map(e=>e.key):[];
       const theme=input.theme==='dark'?'dark':'light';
-      const cardDiagrams=chartSources.length?Object.fromEntries(await Promise.all((input.editorPreview?['light','dark']:[theme]).map(async mode=>[mode,root.PageCraftDiagram?.renderAll?await root.PageCraftDiagram.renderAll(chartSources,mode):Object.fromEntries(chartSources.flatMap(source=>{const M=root.PageCraftGraph,url=M?.image(M.parse(source),mode);return url?[[source,url]]:[];}))]))):null;
+      const cardDiagrams=chartSources.length?Object.fromEntries(await Promise.all((input.editorPreview?['light','dark']:[theme]).map(async mode=>[mode,root.PageCraftDiagram?.renderAll?await root.PageCraftDiagram.renderAll(chartSources,mode):Object.fromEntries(chartSources.flatMap(({key,source,model})=>{const M=root.PageCraftGraph,url=M?.image(M.clean(model)||M.parse(source),mode);return url?[[key,url]]:[];}))]))):null;
       const staticOpts = {live:true, diagram:source=>cardDiagrams?.[theme]?.[source], image:src => images[src] || null, math:R.mathml,
         widget:id => {const b = blocks.find(x => x.invocationId === id);if (!b) return null;const shot = preview(b);return `<div class="ab-static">${shot ? `<img src="${escapeHtml(shot)}" alt="">` : ''}<span>🧩 ${escapeHtml(t('html.appInCard', b.title))}</span></div>`;}};
       // A slot alone in a paragraph takes the paragraph's place (a figure cannot sit inside <p>).
@@ -692,7 +694,7 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
         });
       }
       turn.parts.push(`<div class="md" data-message-id="${escapeHtml(item.id)}">${html}</div>`);
-      messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, visualEdits:item.dil.visualEdits, contentReferences:item.contentReferences}, images, diagrams:cardDiagrams, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
+      messages.push(cardTrees.length ? {dil:item.dil && {code:item.dil.code, constants:item.dil.constants, appData:item.dil.appData, requiredComponents:item.dil.requiredComponents, clientDefinedWidgets:item.dil.clientDefinedWidgets, visualEdits:item.dil.visualEdits, contentReferences:item.contentReferences}, images, diagrams:cardDiagrams, editableDiagrams, blocks:Object.fromEntries(blocks.filter(b => inCardIds.has(b.invocationId)).map(b => [b.invocationId, {id:b.id, title:b.title, language:b.language, content:b.content}]))} : {});
     }
     // Messages without cards still take a slot so data-msg indexes stay simple.
     const title = String(input.title || 'ChatGPT').replace(/\s+/g, ' ').trim() || 'ChatGPT';
@@ -715,7 +717,7 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
     const documentHeader=headerRows?`<header class="top">${headerRows}${input.editorPreview?removeButton('all'):''}</header>`:'';
     // The page's own words, in the language of the export (the page has no extension to ask).
     const text = Object.fromEntries(['copy', 'copied', 'mapConnecting', 'mapRetry', 'mapOnline', 'mapFailed', 'mapTimeout', 'mapBack', 'mapTilesFailed', 'mapTileFailed', 'mapCtrl'].map(k => [k, t(`html.${k}`)]));text.card = t('md.card');
-    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:input.editorPreview?{...R.pageText(),editorRemove:t('editor.remove'),editorArrow:{menu:t('editor.arrowAlign'),edit:t('editor.arrowEdit'),left:t('editor.arrowLeft'),center:t('editor.arrowCenter'),right:t('editor.arrowRight')}}:R.pageText(), theme:input.theme==='dark'?'dark':'light', editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
+    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:input.editorPreview?{...R.pageText(),editorRemove:t('editor.remove'),editorGraphEdit:t('editor.graphEdit'),editorArrow:{menu:t('editor.arrowAlign'),edit:t('editor.arrowEdit'),left:t('editor.arrowLeft'),center:t('editor.arrowCenter'),right:t('editor.arrowRight')}}:R.pageText(), theme:input.theme==='dark'?'dark':'light', editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
     const html = `<!doctype html>
 <html lang="${I18n.tag}" data-theme="${data.theme}">
 <head>

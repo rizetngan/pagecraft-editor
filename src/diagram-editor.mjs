@@ -3,8 +3,8 @@ import {Graph, Snapline, Selection, History, Point} from '@antv/x6';
 const model=globalThis.PageCraftGraph, $=id=>document.getElementById(id);
 let graph=null, dir='TB', p, saved=false, serial=0, selectedEdge=null, initial, original, txt;
 const words={
- en:{add:'Node',remove:'Delete',arrange:'Auto layout',fit:'Fit',reset:'Restore original',cancel:'Cancel',save:'Apply',new:'New node',undo:'Undo',redo:'Redo',hint:'Double-click to edit text. Drag a node or connect two ports. Select a line to move its bends.',label:'Node text',error:'Could not read the diagram.'},
- zh:{add:'新增节点',remove:'删除',arrange:'自动排版',fit:'适合画布',reset:'恢复原图',cancel:'取消',save:'应用修改',new:'新节点',undo:'撤销',redo:'重做',hint:'双击改文字，拖动节点调整位置，从节点边缘拉线。选中连线可调整拐点和端点。',label:'节点文字',error:'无法读取关系图。'},
+ en:{add:'Node',remove:'Delete',arrange:'Apply layout',preset:'Layout preset',auto:'Fit document',vertical:'Top to bottom',horizontal:'Left to right',fit:'Fit',reset:'Restore original',cancel:'Cancel',save:'Apply',new:'New node',undo:'Undo',redo:'Redo',hint:'Double-click to edit text. Drag a node or connect two ports. Select a line to move its bends.',label:'Node text',error:'Could not read the diagram.'},
+ zh:{add:'新增节点',remove:'删除',arrange:'应用版式',preset:'流程图版式',auto:'适合正文',vertical:'纵向排列',horizontal:'横向展开',fit:'适合画布',reset:'恢复原图',cancel:'取消',save:'应用修改',new:'新节点',undo:'撤销',redo:'重做',hint:'双击改文字，拖动节点调整位置，从节点边缘拉线。选中连线可调整拐点和端点。',label:'节点文字',error:'无法读取关系图。'},
 };
 function post(type,data={}){window.parent.postMessage({type,...data},'*');}
 Graph.registerRouter('pagecraft-elbow', (vertices,_options,view)=>{
@@ -14,14 +14,15 @@ Graph.registerRouter('pagecraft-elbow', (vertices,_options,view)=>{
 },true);
 function terminal(e, port){const side=e?.port||port;return {cell:e?.cell,port:side};}
 function snapshot(){
+ const currentDir=graph.getNodes()[0]?.getData()?.pagecraftDir||dir;
  const nodes=graph.getNodes().map(v=>({id:v.id,label:v.getData()?.label??'',shape:v.getData()?.shape,...v.getPosition(),w:v.getSize().width,h:v.getSize().height}));
  const ids=new Set(nodes.map(v=>v.id));
  const edges=graph.getEdges().flatMap(e=>{
   const a=e.getSource(), b=e.getTarget();if(!ids.has(a.cell)||!ids.has(b.cell)||a.cell===b.cell)return [];
   const info=e.getData()||{};
-  return [{id:e.id,source:a.cell,target:b.cell,from:a.port,to:b.port,label:info.label??'',style:info.style??'normal',vertices:e.getVertices()}];
+  return [{id:e.id,source:a.cell,target:b.cell,from:a.port,to:b.port,label:info.label??'',style:info.style??'normal',direction:info.direction??'forward',vertices:e.getVertices()}];
  });
- return model.clean({dir,nodes,edges});
+ return model.clean({dir:currentDir,nodes,edges});
 }
 function next(prefix){let id;do{id=prefix+(++serial);}while(graph.getCellById(id));return id;}
 function nodeConfig(v,g){
@@ -31,14 +32,16 @@ function nodeConfig(v,g){
  for(const side of ['top','right','bottom','left']){groups[side]={position:side,attrs:{circle:{r:5,fill:p.surface,stroke:p.focus,strokeWidth:1.5,magnet:true}}};items.push({id:side,group:side});}
  const shape=v.shape==='circle'?'ellipse':v.shape==='diamond'?'polygon':'rect';
  if(shape==='polygon')attrs.body.refPoints='0,10 10,0 20,10 10,20';
- return {id:v.id,shape,x:v.x,y:v.y,width:v.w,height:v.h,attrs,ports:{groups,items},data:{label:v.label,shape:v.shape}};
+ return {id:v.id,shape,x:v.x,y:v.y,width:v.w,height:v.h,attrs,ports:{groups,items},data:{label:v.label,shape:v.shape,pagecraftDir:g.dir}};
 }
+function edgeLabel(label){return {position:.68,attrs:{label:{text:label,fill:p.label,fontSize:12},body:{fill:p.surface,stroke:'none'}}};}
 function edgeConfig(e){
+ const marker={name:'block',width:7,height:6,fill:p.line,stroke:p.line};
  return {id:e.id,source:terminal({cell:e.source,port:e.from}),target:terminal({cell:e.target,port:e.to}),
   vertices:e.vertices,router:{name:'pagecraft-elbow'}, connector:{name:'rounded',args:{radius:7}},
-  labels:e.label?[{attrs:{label:{text:e.label,fill:p.label,fontSize:12},body:{fill:p.surface,stroke:'none'}}}]:[],
-  attrs:{line:{stroke:p.line,strokeWidth:e.style==='thick'?2.6:1.3,strokeDasharray:e.style==='dashed'?'5 4':null,targetMarker:{name:'block',width:7,height:6,fill:p.line,stroke:p.line}}},
-  data:{label:e.label,style:e.style}};
+  labels:e.label?[edgeLabel(e.label)]:[],
+  attrs:{line:{stroke:p.line,strokeWidth:e.style==='thick'?2.6:1.3,strokeDasharray:e.style==='dashed'?'5 4':null,sourceMarker:e.direction==='both'?marker:null,targetMarker:e.direction==='none'?null:marker}},
+  data:{label:e.label,style:e.style,direction:e.direction}};
 }
 function recolor(){
  const g=snapshot();if(!g)return;
@@ -60,7 +63,7 @@ function editCell(cell, clientX,clientY){
   graph.batchUpdate('label',()=>{
    cell.setData({label:value});
    if(isNode){const size=cell.getSize(), bbox={label:value,shape:cell.getData()?.shape,w:size.width};model.fitNode(bbox);cell.resize(bbox.w,bbox.h);cell.attr('label/text',model.labelLines(value,bbox.w).join('\n'));}
-   else cell.setLabels(value?[{attrs:{label:{text:value,fill:p.label,fontSize:12},body:{fill:p.surface,stroke:'none'}}}]:[]);
+   else cell.setLabels(value?[edgeLabel(value)]:[]);
   });update();
  }
  field.addEventListener('blur',()=>finish(false));field.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();finish(true);}else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();finish(false);}});
@@ -102,12 +105,26 @@ function init(data){
  };
  $('remove').onclick=()=>{const list=graph.getSelectedCells();if(!list.length||graph.getNodes().every(v=>list.includes(v)))return;graph.removeCells(list);recolor();update();};
  $('undo').onclick=()=>{graph.undo();recolor();update();};$('redo').onclick=()=>{graph.redo();recolor();update();};
- $('arrange').onclick=()=>{const g=snapshot();if(!g||!model.layout(g))return;graph.batchUpdate('layout',()=>{for(const v of g.nodes)graph.getCellById(v.id).position(v.x,v.y);for(const e of g.edges)graph.getCellById(e.id).setVertices([]);});fitting();update();};
+ $('arrange').onclick=()=>{
+  const g=model.applyLayout(snapshot(),$('layout-preset').value,data.documentWidth);if(!g)return;
+  graph.batchUpdate('layout',()=>{
+   for(const v of g.nodes){
+    const cell=graph.getCellById(v.id);
+    cell.position(v.x,v.y);cell.resize(v.w,v.h);cell.attr('label/text',model.labelLines(v.label,v.w).join('\n'));
+    cell.setData({pagecraftDir:g.dir});
+   }
+   for(const e of g.edges){
+    const cell=graph.getCellById(e.id);
+    cell.setSource({cell:e.source,port:e.from});cell.setTarget({cell:e.target,port:e.to});cell.setVertices(e.vertices);
+    cell.setData({pinned:!!e.vertices.length});
+   }
+  });fitting();update();
+ };
  $('fit').onclick=fitting;
  $('reset').onclick=()=>{graph.batchUpdate('restore',()=>{graph.removeCells(graph.getCells());graph.addCells([...original.nodes.map(v=>graph.createNode(nodeConfig(v,original))),...original.edges.map(v=>graph.createEdge(edgeConfig(v)))]);});dir=original.dir;fitting();update();};
  $('save').onclick=()=>{if(saved)return;const g=snapshot();if(g){saved=true;post('pc-graph-apply',{graph:g});}};
  $('cancel').onclick=()=>post('pc-graph-cancel');
- document.addEventListener('keydown',e=>{if(e.target?.matches('textarea,input')||e.isComposing)return;if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();$('remove').click();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();(e.shiftKey?$('redo'):$('undo')).click();}});
+ document.addEventListener('keydown',e=>{if(e.target?.matches('textarea,input,select')||e.isComposing)return;if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();$('remove').click();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();(e.shiftKey?$('redo'):$('undo')).click();}});
  requestAnimationFrame(()=>{fitting();update();document.documentElement.dataset.graphReady='1';});
 }
 window.addEventListener('message',e=>{
@@ -116,5 +133,7 @@ window.addEventListener('message',e=>{
  $('add').querySelector('span').textContent=txt.add;
  for(const id of ['remove','arrange','fit','reset','cancel','save'])$(id).textContent=txt[id];
  for(const id of ['undo','redo']){$(id).title=txt[id];$(id).setAttribute('aria-label',txt[id]);}
+ $('layout-preset').setAttribute('aria-label',txt.preset);
+ for(const option of $('layout-preset').options)option.textContent=txt[option.value];
  $('status').textContent=txt.hint;try{init(e.data);}catch(error){console.error(error);$('status').textContent=txt.error;}
 });

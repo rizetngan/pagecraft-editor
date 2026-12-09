@@ -4,7 +4,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline' 'self'; img-src data:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="diagram-editor.css">
 <div class="toolbar" id="toolbar" role="toolbar">
- <button id="add">+ <span></span></button><button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button><button id="remove"></button><button id="arrange"></button><button id="fit"></button>
+ <button id="add">+ <span></span></button><button id="undo" aria-label="Undo">↶</button><button id="redo" aria-label="Redo">↷</button><button id="remove"></button><span class="layout-controls"><select id="layout-preset" aria-label="Layout preset"><option value="auto">Fit document</option><option value="vertical">Top to bottom</option><option value="horizontal">Left to right</option></select><button id="arrange"></button></span><button id="fit"></button>
  <button id="reset"></button>
  <div class="space"></div><button id="cancel"></button><button id="save" class="primary"></button>
 </div>

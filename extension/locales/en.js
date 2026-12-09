@@ -732,6 +732,7 @@
   'panel.editLocalTab': 'Edit current HTML',
   'panel.localReading': 'Reading the open HTML file…',
   'panel.localWrongTab': 'Open a local .html file in the active tab and try again.',
+  'panel.localFileSaveHint': 'Edit the original tab and save an HTML copy.',
   'panel.localFilePermission': 'In the extension details, turn on Allow access to file URLs.',
   'panel.localReadFailed': 'Could not read the open HTML file. Check the extension’s file URL access.',
   'panel.localFileSize': 'Choose a local HTML file no larger than 20 MB.',

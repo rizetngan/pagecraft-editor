@@ -44,7 +44,10 @@
     return cache.get(key);
   }
   async function renderAll(sources, theme, rendererUrl) {
-    const entries=await Promise.all(sources.map(async source=>[source,root.PageCraftGraph?.image(root.PageCraftGraph.parse(source),theme)||await render(source,theme,rendererUrl).catch(()=>null)]));
+    const entries=await Promise.all(sources.map(async data=>{
+      const {key,source,model}=typeof data==='string'?{key:data,source:data}:data,M=root.PageCraftGraph;
+      return [key,M?.image(M.clean(model)||M.parse(source),theme)||await render(source,theme,rendererUrl).catch(()=>null)];
+    }));
     return Object.fromEntries(entries.filter(([,url])=>url));
   }
   root.PageCraftDiagram = {render,renderAll};

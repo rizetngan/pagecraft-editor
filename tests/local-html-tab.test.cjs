@@ -4,9 +4,9 @@ const {readFileSync}=require('node:fs');
 const {JSDOM}=require('jsdom');
 const {TextDecoder}=require('node:util');
 const language='zh_CN';
-async function setup({allow=true,switchTab=false}={}){
+async function setup({allow=true,switchTab=false,hideFileUrl=false,entry='编辑当前 HTML'}={}){
   const dom=new JSDOM('<!doctype html><html><head></head><body data-page="popup"></body></html>',{url:'chrome-extension://ext/popup.html',runScripts:'outside-only'});
-  const w=dom.window,tab={id:8,url:'file:///C:/notes/Local%20Page.html?plain#section',title:'Local Page'},calls=[];
+  const w=dom.window,tab={id:8,url:hideFileUrl?undefined:'file:///C:/notes/Local%20Page.html?plain#section',title:'Local Page'},calls=[];
   const raw='<!doctype html>\r\n<p>content</p>\r\n';
   const bytes=Uint8Array.from([239,187,191,...Buffer.from(raw)]);
   w.matchMedia=()=>({matches:false,addEventListener(){}});
@@ -21,7 +21,7 @@ async function setup({allow=true,switchTab=false}={}){
   for(const f of ['locales/en.js','locales/zh_CN.js','i18n.js','settings.js','ui-kit.js','panel-page.js'])w.eval(readFileSync('extension/'+f,'utf8'));
   const wait=()=>new Promise(r=>setTimeout(r,20));
   await wait();
-  const button=[...w.document.querySelectorAll('button')].find(n=>n.textContent==='编辑当前 HTML');
+  const button=[...w.document.querySelectorAll('button')].find(n=>n.textContent===entry);
   A(button);button.click();await wait();
   return {dom,calls,raw,w};
 }
@@ -36,10 +36,20 @@ test('one click reads the already open local file, with no chooser/new tab',asyn
   }finally{dom.window.document.close();}
 });
 test('the popup honors the browser file-access switch and does not read denied files',async()=>{
-  const {calls,w}=await setup({allow:false});
-  A.deepEqual(calls,[]);A.match(w.document.querySelector('#msg').textContent,/允许访问文件网址/);
+  for(const hideFileUrl of [false,true]){
+    const {calls,w,dom}=await setup({allow:false,hideFileUrl,entry:'本地文件权限'});
+    try{
+      A.match(w.document.querySelector('#hero').textContent,/允许访问文件网址/);
+      A.deepEqual(calls.map(r=>r[0]),['create']);A.equal(calls[0][1].url,'chrome://extensions/?id=ext');
+    }finally{dom.window.document.close();}
+  }
 });
 test('switching to a different tab before insertion never edits that other tab',async()=>{
   const {calls,w}=await setup({switchTab:true});
   A.deepEqual(calls.map(r=>r[0]),['xhr']);A.match(w.document.querySelector('#msg').textContent,/当前标签页/);
+});
+
+test('the separate file-picker fallback is visible and remains explicit without file access',async()=>{
+  const {calls,dom}=await setup({allow:false,hideFileUrl:true,entry:'打开本地 HTML'});
+  try{A.deepEqual(calls.map(r=>r[0]),['create','close']);A.equal(calls[0][1].url,'chrome-extension://ext/local-html.html');}finally{dom.window.document.close();}
 });

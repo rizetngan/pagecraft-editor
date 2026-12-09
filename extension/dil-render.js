@@ -142,6 +142,10 @@
       const target=op.path.reduce((node,index)=>(Array.isArray(node)?node:node?.children)?.[index],root);
       if (op.type==='set-props' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType) && op.props && typeof op.props==='object') {
         target.props=op.replace?plain(op.props):{...(target.props||{}),...plain(op.props)};for(const key of op.remove||[])delete target.props[key];
+      } else if(op.type==='set-card-diagram'&&op.original&&cardDiagramOriginal(target)===op.original){
+        target.props={...(target.props||{})};
+        if(op.diagram&&typeof op.source==='string')target.props.pagecraftDiagram={model:op.diagram,source:op.source,key:op.graphKey||JSON.stringify(op.path)};
+        else delete target.props.pagecraftDiagram;
       } else if(op.type==='set-arrow-text'&&target&&typeof target==='object'&&(arrowIcon(target)||flowArrow(target.children))){
         target.props={...(target.props||{}),pagecraftArrowText:String(op.value??'').slice(0,400)};
       } else if(op.type==='set-arrow-align'&&target&&typeof target==='object'&&(arrowIcon(target)||flowArrow(target.children))&&['left','center','right'].includes(op.align)){
@@ -740,7 +744,7 @@
 .fw-regular{font-weight:400}.fw-medium{font-weight:500}.fw-semibold{font-weight:600}.fw-bold{font-weight:700}
 .c-secondary{color:#5d5d5d}.c-tertiary{color:#8f8f8f}.c-success{color:#2f8f46}.c-danger{color:#e02e2a}.c-warning{color:#d25e28}.c-accent,.c-info{color:#3a83f7}.tnum{font-variant-numeric:tabular-nums}
 .title{font-weight:600}.ts-xs{font-size:12px;line-height:16px}.ts-sm{font-size:14px;line-height:20px}.ts-md{font-size:16px;line-height:26px}.ts-lg{font-size:18px;line-height:28px}.ts-xl{font-size:20px;line-height:28px}.ts-2xl{font-size:24px;line-height:32px}.ts-3xl{font-size:30px;line-height:38px}
-.caption{font-size:14px;line-height:18px;color:#5d5d5d}.flow-arrow{display:block;width:100%;margin:0;padding:5px 0;text-align:center;line-height:1.2;color:inherit}.dil-diagram{margin:8px 0;min-width:0}.dil-diagram>details{font-size:12px;color:inherit}.dil-diagram-image{display:block;max-width:100%;height:auto;margin:4px auto}.dil-arrow-edit{display:inline-block;min-width:12px;min-height:1em}.pc-arrow{position:relative}.pc-arrow details{position:absolute;display:inline-block;left:calc(50% + 14px);top:1px;z-index:2;font-size:11px;white-space:nowrap;text-align:left}.pc-arrow summary{list-style:none;cursor:pointer;border:1px solid currentColor;border-radius:5px;background:Canvas;color:CanvasText;padding:2px 4px;opacity:.55}.pc-arrow details:hover summary,.pc-arrow details[open] summary{opacity:1}.pc-arrow summary::-webkit-details-marker{display:none}.pc-arrow select{position:absolute;top:100%;left:0;color:CanvasText;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:2px}
+.caption{font-size:14px;line-height:18px;color:#5d5d5d}.flow-arrow{display:block;width:100%;margin:0;padding:5px 0;text-align:center;line-height:1.2;color:inherit}.dil-diagram{margin:8px 0;min-width:0}.dil-diagram>details{font-size:12px;color:inherit}.dil-diagram-edit{display:block;margin:6px auto 10px;border:1px solid #8ba7c2;border-radius:6px;color:inherit;background:Canvas;font:inherit;font-size:12px;padding:4px 9px;cursor:pointer}.dil-diagram-image{display:block;max-width:100%;height:auto;margin:4px auto}.dil-arrow-edit{display:inline-block;min-width:12px;min-height:1em}.pc-arrow{position:relative}.pc-arrow details{position:absolute;display:inline-block;left:calc(50% + 14px);top:1px;z-index:2;font-size:11px;white-space:nowrap;text-align:left}.pc-arrow summary{list-style:none;cursor:pointer;border:1px solid currentColor;border-radius:5px;background:Canvas;color:CanvasText;padding:2px 4px;opacity:.55}.pc-arrow details:hover summary,.pc-arrow details[open] summary{opacity:1}.pc-arrow summary::-webkit-details-marker{display:none}.pc-arrow select{position:absolute;top:100%;left:0;color:CanvasText;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:2px}
 .cb{display:flex;align-items:center;gap:8px}.cb-box{flex:none;width:16px;height:16px;border:1.5px solid #8f8f8f;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:1;color:#fff}.cb-box.on{background:#0d0d0d;border-color:#0d0d0d}
 .radios{display:flex;flex-direction:column;gap:8px}.radios.dir-row{flex-direction:row;flex-wrap:wrap;gap:16px}.rb{flex:none;width:16px;height:16px;border:1.5px solid #8f8f8f;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}.rb.on{border-color:#0d0d0d}.rb-dot{width:8px;height:8px;border-radius:50%;background:#0d0d0d}
 .hr{border:0;border-top:1px solid rgba(13,13,13,.1);margin:4px 0;width:100%}
@@ -830,20 +834,26 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
     if(wrapped)source=wrapped[2].trim();
     return (lang==='mermaid'||wrapped||/^(?:flowchart|graph)\s+(?:TB|TD|BT|LR|RL)\b/i.test(source))?source:null;
   }
-  function cardDiagramSource(node) {
+  function cardDiagramOriginal(node) {
     return node?.type==='code-block'?mermaidSource(node.props?.value??textOf(node.children),node.props?.language??node.props?.lang):null;
   }
-  function cardDiagramSources(tree) {
-    const sources=new Set();
+  function cardDiagramSource(node){const original=cardDiagramOriginal(node);return original&&(node.props?.pagecraftDiagram?.source||original);}
+  function cardDiagramEntry(node){
+    const original=cardDiagramOriginal(node);if(!original)return null;
+    const edit=node.props?.pagecraftDiagram,source=edit?.source||original;
+    return {key:edit?.key?'edited:'+edit.key:original,original,source,model:edit?.model};
+  }
+  function cardDiagramEntries(tree) {
+    const entries=new Map();
     (function walk(node) {
-      if(!node||typeof node!=='object'||sources.size>=24)return;
+      if(!node||typeof node!=='object'||entries.size>=32)return;
       if(Array.isArray(node)){node.forEach(walk);return;}
-      const source=cardDiagramSource(node);
-      if(source)sources.add(source);
+      const entry=cardDiagramEntry(node);if(entry)entries.set(entry.key,entry);
       walk(node.children);
     })(tree);
-    return [...sources];
+    return [...entries.values()];
   }
+  const cardDiagramSources=tree=>cardDiagramEntries(tree).map(entry=>entry.source);
   const arrowIcon = node => {
     if(node?.type!=='icon')return '';
     const name=String(node.props?.name??'').replace(/([a-z])([A-Z])/g,'$1-$2').toLowerCase().replaceAll('_','-').replace(/^lucide-/,'');
@@ -1033,11 +1043,12 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         case 'radio': {const on = ctx.radio !== undefined && String(p.value) === ctx.radio;return `<div class="cb"><span class="rb${on ? ' on' : ''}">${on ? '<span class="rb-dot"></span>' : ''}</span><span>${inline()}</span></div>`;}
         case 'divider': return '<hr class="hr"/>';
         case 'code-block': {
-          const value=String(p.value??textOf(node.children)).replace(/^\n+|\n+$/g,''),code='<pre class="codeblk"><code>'+escapeHtml(value)+'</code></pre>';
-          const source=cardDiagramSource(node),url=source&&opts.diagram?.(source);
+          const entry=cardDiagramEntry(node),value=String(p.pagecraftDiagram?.source??p.value??textOf(node.children)).replace(/^\n+|\n+$/g,''),code='<pre class="codeblk"><code>'+escapeHtml(value)+'</code></pre>';
+          const url=entry&&opts.diagram?.(entry.key);
           if(typeof url!=='string'||!url.startsWith('data:image/svg+xml;charset=utf-8,'))return code;
           const img='<img class="dil-diagram-image" alt="Mermaid" src="'+escapeHtml(url)+'"/>';
-          return opts.diagramSource===false?img:'<figure class="dil-diagram">'+img+'<details><summary>Mermaid · '+escapeHtml(t('dil.mermaidSource'))+'</summary>'+code+'</details></figure>';
+          const edit=opts.editorPreview&&opts.canEditDiagram?.(entry.key)?'<button type="button" class="dil-diagram-edit" data-dil-graph-path="'+escapeHtml(JSON.stringify(path))+'" data-dil-graph-source="'+escapeHtml(entry.original)+'">'+escapeHtml(opts.editorGraphLabel||'Edit diagram')+'</button>':'';
+          return opts.diagramSource===false?img:'<figure class="dil-diagram">'+img+edit+'<details><summary>Mermaid · '+escapeHtml(t('dil.mermaidSource'))+'</summary>'+code+'</details></figure>';
         }
         case 'card': return `<div class="card"${style(p)}>${kids()}</div>`;
         case 'box': case 'row': case 'grid': case 'grid-item': {
@@ -1442,7 +1453,8 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
-    const opts = {live:true, diagram:source=>init.diagrams?.[init.theme==='dark'?'dark':'light']?.[source], editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
+    const opts = {live:true, diagram:key=>init.diagrams?.[init.theme==='dark'?'dark':'light']?.[key],
+      canEditDiagram:key=>init.editableDiagrams?.includes(key),editorGraphLabel:init.text?.editorGraphEdit, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
     function applyTheme(theme){const value=theme==='dark'?'dark':'light';init.theme=value;doc.documentElement.style.colorScheme=value;doc.documentElement.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.color=value==='dark'?'#edf0f4':'';style.textContent=cardCss()+'\n'+LIVE_CSS+(value==='dark'?'\n'+DARK_THEME_CSS:'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');for(const frame of appFrames())frame.contentWindow?.postMessage({type:'ab:theme',theme:value},'*');}
     function postBindings(only) {
@@ -1482,6 +1494,11 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
       fire(el, el.hasAttribute('data-value') ? valueOf(el) : undefined);
     });
     if(init.editorPreview){
+      root.addEventListener('click',e=>{
+        const button=e.target.closest?.('[data-dil-graph-path]');if(!button)return;
+        let path;try{path=JSON.parse(button.dataset.dilGraphPath);}catch{return;}
+        e.preventDefault();e.stopPropagation();send({type:'dil:edit-diagram',path,relative:path.slice(opts.pathPrefix.length),source:button.dataset.dilGraphSource,width:Math.round(button.closest('figure').getBoundingClientRect().width)});
+      });
       root.addEventListener('change',e=>{
         const field=e.target.closest?.('[data-pc-arrow]');if(!field||!['left','center','right'].includes(field.value))return;
         e.stopPropagation();let path;try{path=JSON.parse(field.dataset.pcArrow);}catch{return;}
@@ -1981,7 +1998,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     evaluateRemote.close = () => {closed = true;frame.remove();};
     return evaluateRemote;
   }
-  const api = {evaluate, mermaidSource, cardDiagramSources, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
+  const api = {evaluate, mermaidSource, cardDiagramSources, cardDiagramEntries, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
     LIVE_CSS, darkDetailCss, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, applyVisualEdits, cardPath, source:() => `(${dilRenderModule})(globalThis);`};
