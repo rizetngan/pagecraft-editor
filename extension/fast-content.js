@@ -713,7 +713,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      messages.push({...original,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,''),...(options.editorDraft?{editorFallbackText:fallbackText}:{})});
     }
     if(html||pdf){
-      const native=globalThis.PageCraftDiagram?.captureNative(document,messages);
+      const native=globalThis.PageCraftDiagram?.captureNative?.(document,messages);
       for(const item of messages)if(native?.has(item.id))item.nativeDiagrams=native.get(item.id);
     }
     // The shared links are made while the pictures are copied; the card that asks counts once they are found.
@@ -1055,7 +1055,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       url:original.url,title:original.title,conversationId:original.conversationId,
       created:original.raw?.create_time??original.messages[0]?.createTime,version,
       roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},
-      theme:globalThis.PageCraftDiagram?.themeOf(document),items:prepared.items,assets:prepared.assets,warnings:prepared.warnings
+      theme:globalThis.PageCraftDiagram?.themeOf?.(document),items:prepared.items,assets:prepared.assets,warnings:prepared.warnings
     });
   }
   async function openEditor(){

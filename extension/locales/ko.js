@@ -368,6 +368,7 @@
   'md.needsImages': '이 메시지에는 이미지가 있습니다. ZIP으로 내보낼 때 페이지에서 보충합니다.',
 
   'html.code': '코드',
+    'html.diagramFit': '너비에 맞추기',
   'html.copy': '복사',
   'html.copied': '복사됨',
   'html.inCardAbove': '{0}(위 카드에 표시됨)',

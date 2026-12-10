@@ -368,6 +368,7 @@
   'md.needsImages': 'このメッセージには画像があります。ZIP のエクスポートでページから補います。',
 
   'html.code': 'コード',
+    'html.diagramFit': '幅に合わせる',
   'html.copy': 'コピー',
   'html.copied': 'コピーしました',
   'html.inCardAbove': '{0}（上のカードに表示）',

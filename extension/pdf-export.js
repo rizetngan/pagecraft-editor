@@ -295,7 +295,9 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
     if (root.PageCraftDiagram||M) await Promise.all(renderedDiagrams.map(async ({block,source}) => {
       const matched=diagramBySource.get(source?.trimEnd()),record=matched?.shift();
       const native=diagramCounts.get(source?.trimEnd())===1&&renderedCounts.get(source?.trimEnd())===1?record?.native:null;
-      const url = await root.PageCraftDiagram?.presentationImage({source,model:record?.diagram,native},payload.theme)||M?.image(M.clean(record?.diagram)||M.parse(source||''),payload.theme);
+      const url = root.PageCraftDiagram?.presentationImage
+        ? await root.PageCraftDiagram.presentationImage({source,model:record?.diagram,native},payload.theme)
+        : M?.image(M.clean(record?.diagram),payload.theme)||await root.PageCraftDiagram?.render?.(source,payload.theme).catch(()=>null)||M?.image(M.parse(source||''),payload.theme);
       if (!url) return;
       const img = doc.createElement('img');
       img.className = 'photo'; img.alt = 'Mermaid'; img.src = url;

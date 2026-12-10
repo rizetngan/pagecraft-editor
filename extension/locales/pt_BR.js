@@ -368,6 +368,7 @@
   'md.needsImages': 'Esta mensagem contém imagens; a exportação ZIP as completa pela página.',
 
   'html.code': 'código',
+    'html.diagramFit': 'Ajustar à largura',
   'html.copy': 'Copiar',
   'html.copied': 'Copiado',
   'html.inCardAbove': '{0} (mostrado no cartão acima)',

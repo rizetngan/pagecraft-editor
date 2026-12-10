@@ -691,7 +691,8 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
         const M=root.PageCraftGraph;
         const graphs=ctx.diagrams.map(({source,chart})=>M&&(M.clean(chart?.diagram)||M.parse(source)));
         const pictures=await Promise.all(ctx.diagrams.map(async ({source,chart},i)=>{
-          return await root.PageCraftDiagram?.presentationImage({source,model:chart?.diagram,native:item.nativeDiagrams},input.theme) || M?.image(graphs[i],input.theme);
+          if(root.PageCraftDiagram?.presentationImage)return root.PageCraftDiagram.presentationImage({source,model:chart?.diagram,native:item.nativeDiagrams},input.theme);
+          return M?.image(M.clean(chart?.diagram),input.theme)||await root.PageCraftDiagram?.render?.(source,input.theme).catch(()=>null)||M?.image(graphs[i],input.theme);
         }));
         html = html.replace(new RegExp(`<div class="codeblock" data-pc-diagram="${nonce}-(\\d+)">([\\s\\S]*?)</pre></div>`, 'g'), (all, index, code) => {
           const id=ctx.diagrams[index]?.chart?.id;
