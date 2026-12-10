@@ -70,9 +70,9 @@ const server=http.createServer((req,res)=>{
     return {shared,html:[...htmlDoc.querySelectorAll('img.pc-diagram-image')].map(shows),pdf};
   });
   assert.deepEqual(exported,{shared:true,html:[false,true],pdf:[false,true]});
-  await p.waitForFunction(async()=> (await ChatExportEditor.getDrafts()).some(d=>d.blocksByMessage.m0?.[1]?.vector));
+  await p.waitForFunction(async()=> (await ChatExportEditor.latestDraft(location.href))?.blocksByMessage.m0?.[1]?.vector);
   const reopened=await p.evaluate(async()=>{
-    const saved=(await ChatExportEditor.getDrafts()).find(d=>d.blocksByMessage.m0?.[1]?.vector);
+    const saved=await ChatExportEditor.latestDraft(location.href);
     const v=saved.blocksByMessage.m0[1].vector,D=PageCraftDiagram,svg=D.editableSvg(v.image,document);
     const clean=decodeURIComponent(v.image);
     return {label:clean.includes('Try again'),noFocusMarkup:!clean.includes('data-pcv-selected'),paths:D.connectedNodes(svg,v.topology).size};
