@@ -290,7 +290,7 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
       const raw = block.querySelector('pre code')?.textContent;
       const source = root.ChatExportDilRender?.mermaidSource?.(raw,block.querySelector('.code-lang')?.textContent)||raw;
       const edited=diagramBySource.get(source?.trimEnd())?.shift();
-      const url = M?.image(M.clean(edited)||M.parse(source||''),payload.theme)||await root.PageCraftDiagram?.render(source, payload.theme).catch(() => null);
+      const url = M?.image(M.clean(edited),payload.theme)||await root.PageCraftDiagram?.render(source,payload.theme).catch(()=>null)||M?.image(M.parse(source||''),payload.theme);
       if (!url) return;
       const img = doc.createElement('img');
       img.className = 'photo'; img.alt = 'Mermaid'; img.src = url;

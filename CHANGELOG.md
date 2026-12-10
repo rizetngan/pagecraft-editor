@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.0 · Compare and edit
+
+- Compare the original conversation with the editing preview, drag the divider, expand the editor, or collapse it without discarding the draft. Jump to the source turn explicitly.
+- Keep native Mermaid rendering for unedited diagrams. Start supported flowcharts from the original node and junction coordinates, or preview a routed layout with ELK.js.
+- Align text separately from its container, apply styles to multiple blocks, and use nearby controls to insert, reorder, and remove supported content blocks.
+- Keep edited geometry and appearance across light and dark HTML, PDF, and resource exports.
+
 ## 1.6.1 · Brand consistency
 
 - Use PageCraft Editor consistently across installation metadata, browser windows, package documentation and all translated guides.

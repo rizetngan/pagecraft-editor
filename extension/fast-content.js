@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.7.0';
+  const version='1.8.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -1056,6 +1056,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   }
   async function openEditor(){
     if(busyFlag)return;
+    if(editorInstance?.mode==='closed'&&editorInstance.draft.conversationId===state?.conversationId){editorInstance.setWorkspaceMode('split');return {editorOpened:true};}
     try{
       const draft=await prepareDraft();
       const Editor=globalThis.ChatExportEditor,Html=globalThis.ChatExportHtml;
@@ -1081,8 +1082,9 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
           return out.html;
         },
         onExport:(kind,currentDraft)=>exportAs(kind,currentDraft),
-        onClose:()=>{editorSandbox?.client?.close();editorSandbox=null;editorInstance=null;}
+        onClose:()=>{editorSandbox?.client?.close();editorSandbox=null;editorInstance=null;placeDock();}
       });
+      closeSidebar();
       return {editorOpened:true};
     }catch(error){fail(error?.message||String(error));return undefined;}
     finally{if(busyFlag&&state)busy(false);}
@@ -1208,7 +1210,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const empty=entry?!String(entry.value??entry.textContent??'').trim():!form?.querySelector('#composer-submit-button,[data-testid="send-button"]');
     return {left,right,top,bottom,empty};
   }
-  function placeDock(){const v=cfg(),dock=D('dock');dockHost.hidden=!resident||!v.dockShow;dock.classList.toggle('busy',busyFlag);if(dockHost.hidden)return;
+  function placeDock(){const v=cfg(),dock=D('dock');dockHost.hidden=!resident||!v.dockShow||!!editorInstance;dock.classList.toggle('busy',busyFlag);if(dockHost.hidden)return;
     const W=innerWidth,H=innerHeight,side=host.hidden?0:Math.min(372,W),s=dock.style;const box=composerBounds();
     s.left=s.right='';dock.classList.remove('narrow','compact');
     // Where they would cover the input box (its send and voice buttons): smaller, without the format, just above it.
@@ -1274,14 +1276,14 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   try{chrome.runtime.onMessage?.addListener((m,sender,reply)=>{if(!host.isConnected||sender?.id!==chrome.runtime.id)return;
     const respond=p=>{p.then(reply,e=>reply({error:e?.message||String(e)}));return true;};
     if(m?.type==='panel:summary')return respond(summary());
-    if(m?.type==='panel:open'){openSidebar(m.view);reply({ok:true});return;}
-    if(m?.type==='panel:toggle'){if(host.hidden)openSidebar();else closeSidebar();reply({ok:true});return;}
+    if(m?.type==='panel:open'){if(!busyFlag)editorInstance?.close();openSidebar(m.view);reply({ok:true});return;}
+    if(m?.type==='panel:toggle'){if(!busyFlag)editorInstance?.close();if(host.hidden)openSidebar();else closeSidebar();reply({ok:true});return;}
     if(m?.type==='panel:export')return respond(quickExport(m.kind).then(result=>{if(result?.editorOpened)return {editorOpened:true};const text=$('status').textContent;return {status:text,error:!!text&&text===lastError};}));
     if(m?.type==='panel:obsidianOpen'){reply({ok:!!openSaved()});return;}
     if(m?.type==='panel:raw')return respond(ensureLoaded().then(rawExport).then(()=>({status:$('status').textContent})));});}catch{}
   // ChatGPT switches chats without reloading the page; while the sidebar is open,
   // read the new chat once (a failed read is not retried until the chat changes again).
-  const watch=setInterval(()=>{if(!host.isConnected){composerResize?.disconnect();promptChanges.disconnect();return clearInterval(watch);}theme();placeDock();if(host.hidden||busyFlag||route()===readRoute||streaming())return;load();},800);
+  const watch=setInterval(()=>{if(!host.isConnected){composerResize?.disconnect();promptChanges.disconnect();return clearInterval(watch);}theme();placeDock();if(editorInstance&&route()!==readRoute&&!busyFlag)editorInstance.close();if(host.hidden||busyFlag||route()===readRoute||streaming())return;load();},800);
   addEventListener('resize',queueDock);
   document.addEventListener('input',e=>{if(e.target.matches?.(promptSelector)||observedComposer?.contains(e.target))queueDock();},true);
   $('stop').onclick=()=>controller?.abort();document.addEventListener('keydown',e=>{if(e.key==='Escape'&&busyFlag&&host.isConnected)controller?.abort();});

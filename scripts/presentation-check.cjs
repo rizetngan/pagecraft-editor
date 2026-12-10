@@ -66,8 +66,8 @@ const server=http.createServer((req,res)=>{
        const c=a[i]+','+a[i+1]+','+a[i+2];
        if(c==='255,255,255')colors.white++;
        if(c==='32,40,51')colors.dark++;
-       if(c==='239,245,252')colors.lightDiagram++;
-       if(c==='16,43,70')colors.darkDiagram++;
+       if((c==='239,245,252'||c==='237,245,253'))colors.lightDiagram++;
+       if((c==='16,43,70'||c==='12,45,77'))colors.darkDiagram++;
       }
       return {colors,p:out.presentation,png:segment.png.byteLength,w:segment.width};
     };

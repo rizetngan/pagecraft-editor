@@ -1,26 +1,36 @@
 import {Graph, Snapline, Selection, History, Point} from '@antv/x6';
+import {layoutElk} from './diagram-layout-elk.mjs';
 
 const model=globalThis.PageCraftGraph, $=id=>document.getElementById(id);
-let graph=null, dir='TB', p, saved=false, serial=0, selectedEdge=null, initial, original, txt;
+let graph=null, dir='TB', p, saved=false, serial=0, selectedEdge=null, initial, original, txt, arranging=false, originalRequested=false;
 const words={
- en:{add:'Node',remove:'Delete',arrange:'Apply layout',preset:'Layout preset',auto:'Fit document',vertical:'Top to bottom',horizontal:'Left to right',fit:'Fit',reset:'Restore original',cancel:'Cancel',save:'Apply',new:'New node',undo:'Undo',redo:'Redo',hint:'Double-click to edit text. Drag a node or connect two ports. Select a line to move its bends.',label:'Node text',error:'Could not read the diagram.'},
- zh:{add:'新增节点',remove:'删除',arrange:'应用版式',preset:'流程图版式',auto:'适合正文',vertical:'纵向排列',horizontal:'横向展开',fit:'适合画布',reset:'恢复原图',cancel:'取消',save:'应用修改',new:'新节点',undo:'撤销',redo:'重做',hint:'双击改文字，拖动节点调整位置，从节点边缘拉线。选中连线可调整拐点和端点。',label:'节点文字',error:'无法读取关系图。'},
+ en:{add:'Node',remove:'Delete',arrange:'Preview layout',working:'Organizing connections…',layoutPreview:'Layout preview. Apply to save it or undo to go back.',preset:'Layout preset',auto:'Fit document',vertical:'Top to bottom',horizontal:'Left to right',fit:'Fit',reset:'Restore original',cancel:'Cancel',save:'Apply',new:'New node',undo:'Undo',redo:'Redo',hint:'Double-click to edit text. Drag a node or connect two ports. Select a line to move its bends.',label:'Node text',error:'Could not read the diagram.'},
+ zh:{add:'新增节点',remove:'删除',arrange:'预览排版',working:'正在整理连线…',layoutPreview:'排版预览。点「应用修改」保存，也可以撤销。',preset:'流程图版式',auto:'适合正文',vertical:'纵向排列',horizontal:'横向展开',fit:'适合画布',reset:'恢复原图',cancel:'取消',save:'应用修改',new:'新节点',undo:'撤销',redo:'重做',hint:'双击改文字，拖动节点调整位置，从节点边缘拉线。选中连线可调整拐点和端点。',label:'节点文字',error:'无法读取关系图。'},
 };
 function post(type,data={}){window.parent.postMessage({type,...data},'*');}
 Graph.registerRouter('pagecraft-elbow', (vertices,_options,view)=>{
- if(vertices.length)return vertices;
- const a=view.sourceAnchor,b=view.targetAnchor,edge=view.cell,from=edge.getSource().port,to=edge.getTarget().port;
+ const a=view.sourceAnchor,b=view.targetAnchor,edge=view.cell,from=readPort(edge.getSource().port).side,to=readPort(edge.getTarget().port).side;
+ if(vertices.length)return model.adaptTerminals(from,to,a,b,vertices).map(({x,y})=>new Point(x,y));
  return model.elbows(from,to,a,b).map(({x,y})=>new Point(x,y));
 },true);
-function terminal(e, port){const side=e?.port||port;return {cell:e?.cell,port:side};}
+function readPort(port){const [side,at]=String(port||'').split('@');return {side,...(at!==undefined?{at:Number(at)}:{})};}
+function portId(side,at){return Number.isFinite(at)?side+'@'+at:side;}
+function positionPort(side,at){
+ return {id:portId(side,at),group:'sourceLayout',args:{x:side==='left'?'0%':side==='right'?'100%':(at*100)+'%',y:side==='top'?'0%':side==='bottom'?'100%':(at*100)+'%'}};
+}
+function ensurePort(id,side,at){
+ const node=graph.getCellById(id),key=portId(side,at);
+ if(Number.isFinite(at)&&!node.hasPort(key))node.addPort(positionPort(side,at),{ignoreHistory:true});
+ return {cell:id,port:key};
+}
 function snapshot(){
  const currentDir=graph.getNodes()[0]?.getData()?.pagecraftDir||dir;
  const nodes=graph.getNodes().map(v=>({id:v.id,label:v.getData()?.label??'',shape:v.getData()?.shape,...v.getPosition(),w:v.getSize().width,h:v.getSize().height}));
  const ids=new Set(nodes.map(v=>v.id));
  const edges=graph.getEdges().flatMap(e=>{
   const a=e.getSource(), b=e.getTarget();if(!ids.has(a.cell)||!ids.has(b.cell)||a.cell===b.cell)return [];
-  const info=e.getData()||{};
-  return [{id:e.id,source:a.cell,target:b.cell,from:a.port,to:b.port,label:info.label??'',style:info.style??'normal',direction:info.direction??'forward',vertices:e.getVertices()}];
+  const info=e.getData()||{},from=readPort(a.port),to=readPort(b.port);
+  return [{id:e.id,source:a.cell,target:b.cell,from:from.side,to:to.side,fromAt:from.at,toAt:to.at,label:info.label??'',style:info.style??'normal',direction:info.direction??'forward',vertices:e.getVertices(),labelAt:typeof e.getLabelAt(0)?.position==='number'?e.getLabelAt(0).position:e.getLabelAt(0)?.position?.distance}];
  });
  return model.clean({dir:currentDir,nodes,edges});
 }
@@ -30,16 +40,23 @@ function nodeConfig(v,g){
    label:{text:wrap,fill:p.label,fontSize:14,fontWeight:focus?650:540,lineHeight:20,pointerEvents:'none'}};
  const groups={},items=[];
  for(const side of ['top','right','bottom','left']){groups[side]={position:side,attrs:{circle:{r:5,fill:p.surface,stroke:p.focus,strokeWidth:1.5,magnet:true}}};items.push({id:side,group:side});}
+ groups.sourceLayout={position:'absolute',attrs:{circle:{r:2.4,fill:p.focus,stroke:'none',magnet:true}}};
+ for(const e of g.edges){
+   const side=e.source===v.id?e.from:e.target===v.id?e.to:null,at=e.source===v.id?e.fromAt:e.toAt;
+   if(!side||!Number.isFinite(at))continue;
+   const id=portId(side,at);
+   if(!items.some(port=>port.id===id))items.push(positionPort(side,at));
+ }
  const shape=v.shape==='circle'?'ellipse':v.shape==='diamond'?'polygon':'rect';
  if(shape==='polygon')attrs.body.refPoints='0,10 10,0 20,10 10,20';
  return {id:v.id,shape,x:v.x,y:v.y,width:v.w,height:v.h,attrs,ports:{groups,items},data:{label:v.label,shape:v.shape,pagecraftDir:g.dir}};
 }
-function edgeLabel(label){return {position:.68,attrs:{label:{text:label,fill:p.label,fontSize:12},body:{fill:p.surface,stroke:'none'}}};}
+function edgeLabel(label,position=.68){return {position,attrs:{label:{text:label,fill:p.label,fontSize:12},body:{fill:p.surface,stroke:'none'}}};}
 function edgeConfig(e){
  const marker={name:'block',width:7,height:6,fill:p.line,stroke:p.line};
- return {id:e.id,source:terminal({cell:e.source,port:e.from}),target:terminal({cell:e.target,port:e.to}),
+ return {id:e.id,source:{cell:e.source,port:portId(e.from,e.fromAt)},target:{cell:e.target,port:portId(e.to,e.toAt)},
   vertices:e.vertices,router:{name:'pagecraft-elbow'}, connector:{name:'rounded',args:{radius:7}},
-  labels:e.label?[edgeLabel(e.label)]:[],
+  labels:e.label?[edgeLabel(e.label,e.labelAt)]:[],
   attrs:{line:{stroke:p.line,strokeWidth:e.style==='thick'?2.6:1.3,strokeDasharray:e.style==='dashed'?'5 4':null,sourceMarker:e.direction==='both'?marker:null,targetMarker:e.direction==='none'?null:marker}},
   data:{label:e.label,style:e.style,direction:e.direction}};
 }
@@ -62,8 +79,8 @@ function editCell(cell, clientX,clientY){
  let hidden=false;function finish(cancel){if(hidden)return;hidden=true;const value=field.value.trim();field.remove();if(cancel||value===(cell.getData()?.label??''))return;
   graph.batchUpdate('label',()=>{
    cell.setData({label:value});
-   if(isNode){const size=cell.getSize(), bbox={label:value,shape:cell.getData()?.shape,w:size.width};model.fitNode(bbox);cell.resize(bbox.w,bbox.h);cell.attr('label/text',model.labelLines(value,bbox.w).join('\n'));}
-   else cell.setLabels(value?[edgeLabel(value)]:[]);
+   if(isNode){const size=cell.getSize(),lines=model.labelLines(value,size.width);if(20+lines.length*20>size.height)cell.resize(size.width,20+lines.length*20);cell.attr('label/text',lines.join('\n'));}
+   else {const old=cell.getLabelAt(0)?.position;cell.setLabels(value?[edgeLabel(value,typeof old==='number'?old:old?.distance)]:[]);}
   });update();
  }
  field.addEventListener('blur',()=>finish(false));field.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();finish(true);}else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();finish(false);}});
@@ -78,7 +95,7 @@ function init(data){
    validateConnection({sourceCell,targetCell,targetMagnet}){return !!(sourceCell&&targetCell&&targetMagnet&&sourceCell.id!==targetCell.id);},
    connector:{name:'rounded',args:{radius:7}},router:{name:'pagecraft-elbow'},
    createEdge(){return this.createEdge({id:next('ePC'),attrs:{line:{stroke:p.line,strokeWidth:1.3,targetMarker:{name:'block',width:7,height:6}}}});}},
-  interacting:{edgeLabelMovable:false}});
+  interacting:{edgeLabelMovable:true}});
  graph.use(new Snapline({enabled:true})).use(new Selection({enabled:true,multiple:true,rubberband:true,modifiers:['shift']}))
   .use(new History({enabled:true,beforeAddCommand(_e,args){return !args?.options?.ignoreHistory;}}));
  useModel(initial,true);
@@ -105,8 +122,16 @@ function init(data){
  };
  $('remove').onclick=()=>{const list=graph.getSelectedCells();if(!list.length||graph.getNodes().every(v=>list.includes(v)))return;graph.removeCells(list);recolor();update();};
  $('undo').onclick=()=>{graph.undo();recolor();update();};$('redo').onclick=()=>{graph.redo();recolor();update();};
- $('arrange').onclick=()=>{
-  const g=model.applyLayout(snapshot(),$('layout-preset').value,data.documentWidth);if(!g)return;
+ $('arrange').onclick=async()=>{
+  if(arranging)return;
+  const base=snapshot(),preset=$('layout-preset').value;if(!base)return;
+  arranging=true;$('arrange').disabled=true;$('save').disabled=true;
+  $('status').textContent=txt.working;
+  let g;
+  try{g=await layoutElk(base,preset,data.documentWidth,model);}catch{g=model.applyLayout(base,preset,data.documentWidth);}
+  finally{arranging=false;$('arrange').disabled=false;$('save').disabled=false;}
+  if(!g||JSON.stringify(base)!==JSON.stringify(snapshot())){$('status').textContent=txt.hint;return;}
+  originalRequested=false;
   graph.batchUpdate('layout',()=>{
    for(const v of g.nodes){
     const cell=graph.getCellById(v.id);
@@ -115,14 +140,14 @@ function init(data){
    }
    for(const e of g.edges){
     const cell=graph.getCellById(e.id);
-    cell.setSource({cell:e.source,port:e.from});cell.setTarget({cell:e.target,port:e.to});cell.setVertices(e.vertices);
+    cell.setSource(ensurePort(e.source,e.from,e.fromAt));cell.setTarget(ensurePort(e.target,e.to,e.toAt));cell.setVertices(e.vertices);
     cell.setData({pinned:!!e.vertices.length});
    }
-  });fitting();update();
+  });fitting();update();$('status').textContent=txt.layoutPreview;
  };
  $('fit').onclick=fitting;
- $('reset').onclick=()=>{graph.batchUpdate('restore',()=>{graph.removeCells(graph.getCells());graph.addCells([...original.nodes.map(v=>graph.createNode(nodeConfig(v,original))),...original.edges.map(v=>graph.createEdge(edgeConfig(v)))]);});dir=original.dir;fitting();update();};
- $('save').onclick=()=>{if(saved)return;const g=snapshot();if(g){saved=true;post('pc-graph-apply',{graph:g});}};
+ $('reset').onclick=()=>{originalRequested=true;graph.batchUpdate('restore',()=>{graph.removeCells(graph.getCells());graph.model.addCells([...original.nodes.map(v=>graph.createNode(nodeConfig(v,original))),...original.edges.map(v=>graph.createEdge(edgeConfig(v)))]);});dir=original.dir;fitting();update();};
+ $('save').onclick=()=>{if(saved)return;const g=snapshot();if(g){saved=true;post('pc-graph-apply',{graph:g,restoreOriginal:originalRequested&&JSON.stringify(g)===JSON.stringify(original)});}};
  $('cancel').onclick=()=>post('pc-graph-cancel');
  document.addEventListener('keydown',e=>{if(e.target?.matches('textarea,input,select')||e.isComposing)return;if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();$('remove').click();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();(e.shiftKey?$('redo'):$('undo')).click();}});
  requestAnimationFrame(()=>{fitting();update();document.documentElement.dataset.graphReady='1';});

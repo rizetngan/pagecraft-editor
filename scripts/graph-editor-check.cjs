@@ -74,6 +74,19 @@ const server=http.createServer((req,res)=>{
    return decodeURIComponent(doc.querySelector('.pc-diagram img').src);
   });assert.match(exported,/新的首款产品/);assert.match(exported,/#102b46/);
   panel=await open();assert.equal(await count(),5);await panel.click('#cancel');
+  panel=await open();
+  await panel.select('#layout-preset','horizontal');await panel.click('#arrange');
+  await panel.waitForFunction(()=>document.querySelector('#status').textContent.includes('排版预览'),{timeout:12000});
+  await panel.click('#save');
+  await page.waitForFunction(()=>editor.draft.blocksByMessage.demo[0].diagram?.dir==='LR');
+  const organized=await page.evaluate(()=>editor.draft.blocksByMessage.demo[0].diagram);
+  assert.deepEqual(organized.edges.map(e=>[e.source,e.target,e.label,e.direction]),edited.diagram.edges.map(e=>[e.source,e.target,e.label,e.direction]));
+  assert.ok(organized.edges.some(e=>typeof e.fromAt==='number'),'ELK route ports stay on the diagram');
+  panel=await open();await panel.click('#reset');await panel.click('#save');
+  await page.waitForFunction(()=>!editor.draft.blocksByMessage.demo[0].diagram);
+  assert.equal(await page.evaluate(()=>editor.draft.blocksByMessage.demo[0].raw),start);
+  await (await preview()).waitForFunction(()=>decodeURIComponent(document.querySelector('.pc-diagram img').src).includes('data-points'));
+  console.log('PASS: preview ELK arrangement, preserve relation semantics, restore the native source');
   console.log('PASS: real Chromium PageCraft preview entry, canvas editing, drag, connect, undo/redo, save/reopen and dark export');
   }
   const fixtures=[
@@ -158,7 +171,7 @@ const server=http.createServer((req,res)=>{
    return {colored,images:[...doc.querySelectorAll('.dil-diagram img')].map(i=>decodeURIComponent(i.src)),raster:raster.segments[0].png?.byteLength,tree:raster.segments[0].tree,
     rasterError:raster.segments[0].error,arrows:doc.querySelectorAll('[data-dil-arrow-text]').length};
   });
-  assert.equal(result.images.length,2);assert.match(result.images[0],/#102b46/);assert.match(result.images[1],/#102b46/);
+  assert.equal(result.images.length,2);assert.match(result.images[0],/#0c2d4d/);assert.match(result.images[1],/#102b46/);
   assert.equal(result.arrows,0);assert.ok(result.raster>2000,result.rasterError);assert.ok(result.colored>2000,'the raster actually contains the diagram node fills');
   assert.ok(JSON.stringify(result.tree).includes('⌄'),'the print/ZIP tree also sees the arrow edit');
   console.log('PASS: DIL code widget and unlabeled flowchart, feedback line, ordinary code, direct arrow typing/deletion, centered at rest, HTML themes, print/ZIP raster');

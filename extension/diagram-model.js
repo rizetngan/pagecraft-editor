@@ -59,6 +59,7 @@ const decode=x=>String(x).replace(/&#(\d{1,6});/g,(m,n)=>+n<=1114111?String.from
 const esc=x=>String(x??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[x]));
 const l=(x,max)=>String(x??'').slice(0,max);
 const n=(x,low=-30000,high=30000)=>Number.isFinite(x)?Math.max(low,Math.min(high,Math.round(x*10)/10)):0;
+const fraction=x=>Math.min(1,Math.max(0,Math.round(x*1000)/1000));
 function clean(g){
  if(!g||!Array.isArray(g.nodes)||!Array.isArray(g.edges)||g.nodes.length>100||g.edges.length>250||!g.nodes.length)return null;
  const ids=new Set(), edgeIds=new Set(), nodes=[],edges=[];
@@ -69,8 +70,8 @@ function clean(g){
  for(const e of g.edges){
   if(!e||!/^\w[\w-]{0,99}$/.test(e.id)||edgeIds.has(e.id)||!ids.has(e.source)||!ids.has(e.target)||e.source===e.target)return null;
   edgeIds.add(e.id);edges.push({id:e.id,source:e.source,target:e.target,label:l(e.label,100),style:['dashed','thick'].includes(e.style)?e.style:'normal',direction:['both','none'].includes(e.direction)?e.direction:'forward',
-   from:sides.includes(e.from)?e.from:(g.dir==='LR'?'right':'bottom'),to:sides.includes(e.to)?e.to:(g.dir==='LR'?'left':'top'),
-   vertices:Array.isArray(e.vertices)?e.vertices.slice(0,24).map(p=>({x:n(p?.x),y:n(p?.y)})):[]});
+   ...(Number.isFinite(e.labelAt)&&Math.abs(e.labelAt-.68)>.001?{labelAt:Math.max(0,Math.min(1,Math.round(e.labelAt*1000)/1000))}:{}),from:sides.includes(e.from)?e.from:(g.dir==='LR'?'right':'bottom'),to:sides.includes(e.to)?e.to:(g.dir==='LR'?'left':'top'),
+   ...(Number.isFinite(e.fromAt)?{fromAt:fraction(e.fromAt)}:{}),...(Number.isFinite(e.toAt)?{toAt:fraction(e.toAt)}:{}),vertices:Array.isArray(e.vertices)?e.vertices.slice(0,24).map(p=>({x:n(p?.x),y:n(p?.y)})):[]});
  }
  return {dir:g.dir==='LR'?'LR':'TB',nodes,edges};
 }
@@ -120,7 +121,7 @@ function layout(g,{compact=false}={}){
  const far=Math.max(...g.nodes.map(v=>horizontal?v.y+v.h:v.x+v.w));
  let firstLane=0,lastLane=0;
  for(const e of g.edges){
-  e.vertices=[];
+  e.vertices=[];delete e.fromAt;delete e.toAt;
   e.from=horizontal?'right':'bottom';e.to=horizontal?'left':'top';
   const aNode=byId.get(e.source),bNode=byId.get(e.target),back=feedback.has(e);
   if(!back&&rank.get(e.target)-rank.get(e.source)<2)continue;
@@ -131,7 +132,7 @@ function layout(g,{compact=false}={}){
  }
  return true;
 }
-const port=(v,s)=>({x:v.x+(s==='left'?0:s==='right'?v.w:v.w/2),y:v.y+(s==='top'?0:s==='bottom'?v.h:v.h/2)});
+const port=(v,s,at=.5)=>({x:v.x+(s==='left'?0:s==='right'?v.w:v.w*at),y:v.y+(s==='top'?0:s==='bottom'?v.h:v.h*at)});
 function elbows(from,to,p,q){
  const sides={left:[-1,0],right:[1,0],top:[0,-1],bottom:[0,1]};
  const a=sides[from]||sides.bottom,b=sides[to]||sides.top, ax=a[0]!==0,bx=b[0]!==0;
@@ -147,9 +148,14 @@ function elbows(from,to,p,q){
  if(ax){const y=Math.max(p.y,q.y)+58;return [u,{x:u.x,y},{x:v.x,y},v];}
  const x=Math.max(p.x,q.x)+120;return [u,{x,y:u.y},{x,y:v.y},v];
 }
+function adaptTerminals(from,to,p,q,vertices){
+ const bend=(side,point,nearest)=>side==='left'||side==='right'?{x:nearest.x,y:point.y}:{x:point.x,y:nearest.y};
+ const a=bend(from,p,vertices[0]),b=bend(to,q,vertices.at(-1));
+ return [a,...vertices,b].filter((v,i,ps)=>!i||v.x!==ps[i-1].x||v.y!==ps[i-1].y);
+}
 function route(g,e){
- const a=g.nodes.find(v=>v.id===e.source),b=g.nodes.find(v=>v.id===e.target),p=port(a,e.from),q=port(b,e.to);
- return [p,...(e.vertices?.length?e.vertices:elbows(e.from,e.to,p,q)),q];
+ const a=g.nodes.find(v=>v.id===e.source),b=g.nodes.find(v=>v.id===e.target),p=port(a,e.from,e.fromAt),q=port(b,e.to,e.toAt);
+ return [p,...(e.vertices?.length?adaptTerminals(e.from,e.to,p,q,e.vertices):elbows(e.from,e.to,p,q)),q];
 }
 function bounds(g,paths=g.edges.map(e=>route(g,e))){
  const all=paths.flat().concat(g.nodes.flatMap(v=>[{x:v.x,y:v.y},{x:v.x+v.w,y:v.y+v.h}]));
@@ -187,7 +193,7 @@ function svg(graph,theme){
  const g=clean(graph);if(!g)return null;const c=palette[theme==='dark'?'dark':'light'],paths=g.edges.map(e=>route(g,e));
  const {x,y,w,h}=bounds(g,paths);
  const edges=g.edges.map((e,i)=>{
-  const r=paths[i],labelPosition=labelPoint(r),xx=labelPosition.x,yy=labelPosition.y-5;
+  const r=paths[i],labelPosition=labelPoint(r,e.labelAt??.68),xx=labelPosition.x,yy=labelPosition.y-5;
   const label=e.label?'<text x="'+xx+'" y="'+yy+'" fill="'+c.label+'" stroke="'+c.surface+'" stroke-width="4" paint-order="stroke" font-size="12" text-anchor="middle">'+esc(e.label)+'</text>':'';
   return '<path d="'+rounded(r)+'" fill="none" stroke="'+c.line+'" stroke-width="'+(e.style==='thick'?2.6:1.3)+'" stroke-linejoin="round"'+(e.direction==='both'?' marker-start="url(#arrow)"':'')+(e.direction==='none'?'':' marker-end="url(#arrow)"')+(e.style==='dashed'?' stroke-dasharray="5 4"':'')+'/>'+label;
  }).join('');
@@ -206,6 +212,6 @@ function toFence(g){
  const shape={rect:['[',']'],round:['(',')'],pill:['([','])'],circle:['((', '))'],diamond:['{','}']};
  return ['```mermaid','flowchart '+a.dir,...a.nodes.map(v=>v.id+shape[v.shape][0]+'"'+encode(v.label)+'"'+shape[v.shape][1]),...a.edges.map(e=>e.source+' '+token(e)+(e.label?'|'+encode(e.label)+'|':'')+' '+e.target),'```'].join('\n');
 }
-const api={palette,sourceOf,parse,clean,layout,applyLayout,bounds,fitNode,labelLines,route,elbows,important,image,svg,toFence};
+const api={palette,sourceOf,parse,clean,layout,applyLayout,bounds,fitNode,labelLines,route,elbows,adaptTerminals,important,image,svg,toFence};
 root.PageCraftGraph=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

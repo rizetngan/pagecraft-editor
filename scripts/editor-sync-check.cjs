@@ -22,7 +22,7 @@ const offset=await frame.evaluate(()=>-document.querySelector('[data-message-id=
 await p.evaluate(()=>{const t=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('#blocks textarea');t.value+=' edited';t.dispatchEvent(new Event('input',{bubbles:true}));});
 await sleep(1000);const frame2=await frameHandle.asElement().contentFrame();const newOffset=await frame2.evaluate(()=>-document.querySelector('[data-message-id="m25"]').getBoundingClientRect().top);
 check(Math.abs(newOffset-offset)<25,'preview offset retained '+offset+' -> '+newOffset);
-await frame2.evaluate(()=>{document.querySelector('[data-message-id="m40"]').scrollIntoView();window.scrollBy(0,-100);});await sleep(700);check(await active()==='m40','preview to rail and editor '+await active());
-await p.evaluate(()=>{const s=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot;const rail=s.querySelector('#messages');rail.dispatchEvent(new Event('wheel'));s.querySelector('.message[data-message-id="m10"]').scrollIntoView({block:'start'});});await sleep(700);const selected=await active();check(selected==='m10'||selected==='m11','rail to preview '+selected);
+await frame2.evaluate(()=>{document.querySelector('[data-message-id="m40"]').scrollIntoView({block:'start'});});await sleep(700);check(await active()==='m40','preview to rail and editor '+await active());
+await p.evaluate(()=>{const s=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot;const rail=s.querySelector('#messages');rail.dispatchEvent(new Event('wheel'));s.querySelector('.message[data-message-id="m10"]').scrollIntoView({block:'center'});});await sleep(700);const selected=await active();check(selected==='m10'||selected==='m11','rail to preview '+selected);
 await p.screenshot({path:'tmp/editor-sync-52.png'});console.log('all 52-message browser checks passed');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

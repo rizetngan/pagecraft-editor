@@ -23,3 +23,5 @@ Mermaid and its dependencies are bundled locally for offline diagram rendering; 
 
 ## Diagram editing
 AntV X6 is bundled locally as the visual diagram editor. MIT; see licenses/x6-MIT.txt.
+
+ELK.js 0.12.2 is bundled locally for optional orthogonal layout. Distributed under the Eclipse Public License 2.0 (see licenses/elkjs-EPL-2.0.md). The unmodified upstream code and build information are available from the same version's source, https://github.com/kieler/elkjs/tree/0.12.2 (upstream source).

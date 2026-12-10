@@ -191,6 +191,9 @@
     '.block.sync-active{border-color:var(--accent)}',
     '@media(max-width:1050px){.body.editing-open{grid-template-columns:205px minmax(270px,340px) minmax(320px,1fr)}.top{padding:0 12px}.save{min-width:60px}}',
     '@media(max-width:820px){.body,.body.editing-open{grid-template-columns:180px minmax(0,1fr)}.editor{display:none!important}.preview{display:flex}}',
+    ':host{pointer-events:none;container-type:inline-size}:host([data-mode="split"]){left:auto!important;width:var(--pc-editor-width)!important}:host([data-mode="split"]) .shell{border-left:1px solid var(--line);box-shadow:-6px 0 24px rgba(0,0,0,.08)}:host([data-mode="closed"]) .shell{display:none}.shell,.reopen,dialog{pointer-events:auto}.reopen[hidden]{display:none}.reopen{position:fixed;right:12px;top:70px;box-shadow:var(--shadow)}.mode-group{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:10px}.mode-group .btn{border-color:transparent}.mode-group .btn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--line)}.separator{position:absolute;inset:0 auto 0 0;width:9px;z-index:4;cursor:col-resize;touch-action:none}.separator:hover,.separator:focus-visible{background:color-mix(in srgb,var(--accent) 35%,transparent)}:host(:not([data-mode="split"])) .separator{display:none}.preview-head .btn{height:27px}.preview-head .preview-status{margin-left:auto}.add-row{flex-wrap:wrap}',
+    '@container(max-width:1040px){.top{gap:5px;padding:0 10px}.actions{gap:4px}.save{display:none}.body{grid-template-columns:clamp(94px,20%,168px) minmax(0,1fr)}.body.editing-open{grid-template-columns:clamp(94px,17%,152px) minmax(170px,32%) minmax(0,1fr)}.body.editing-open .editor{display:flex!important}.frame-wrap{padding:7px}}',
+    '@container(max-width:645px){.shell{grid-template-rows:auto auto minmax(0,1fr)}.top{padding:7px 10px 6px 13px;flex-wrap:wrap}.brand{flex-basis:100%}.brand .mark{width:23px;height:23px;font-size:12px}.actions{flex-wrap:wrap;justify-content:flex-start}.actions .btn{height:28px}.body.editing-open{grid-template-columns:clamp(130px,43%,262px) minmax(0,1fr)}.body.editing-open .rail{display:none}.body:not(.editing-open){grid-template-columns:clamp(75px,21%,120px) minmax(0,1fr)}.pane-head{height:36px;padding:0 7px}.msg-time,.msg-tools{display:none}.message{display:block}.preview-head .pane-title{display:none}}',
     '@media(prefers-reduced-motion:no-preference){.block,.message,.btn{transition:background .14s,border-color .14s,box-shadow .14s}}'
   ].join('');
 
@@ -201,9 +204,11 @@
     host.dataset.archiveOwned='editor-workbench';
     host.className=root.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'';
     const shadow=host.attachShadow({mode:'open'});
+    const modeButton=(mode,key,icon)=>'<button class="btn icon" data-action="mode-'+mode+'" title="'+esc(t(key))+'" aria-label="'+esc(t(key))+'"'+(mode==='closed'?'':' aria-pressed="false"')+'>'+icon+'</button>';
     const exportKinds=[['md',t('editor.export.md')],['zip',t('editor.export.zip')],['html',t('editor.export.html')],['pdf',t('editor.export.pdf')],['obsidian',t('editor.export.obsidian')]];
     shadow.innerHTML='<style>'+CSS+'</style>'+
-      '<div class="shell"><header class="top">'+
+      '<button class="btn reopen" id="reopen" data-action="mode-split" hidden>'+esc(t('editor.workspaceReopen'))+'</button>'+
+      '<div class="shell"><div class="separator" id="workspace-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="'+esc(t('editor.workspaceResize'))+'" aria-valuemin="30" aria-valuemax="76"></div><header class="top">'+
       '<div class="brand"><div class="mark">✎</div><div style="min-width:0"><div class="title" id="title"></div><div class="sub" id="subtitle"></div></div></div>'+
       '<div class="save" id="save"></div><div class="actions">'+
       '<button class="btn icon" data-action="undo" title="'+esc(t('editor.undo'))+'" aria-label="'+esc(t('editor.undo'))+'">↶</button>'+
@@ -213,13 +218,13 @@
       '<div class="theme-toggle" role="group" aria-label="Preview theme"><button class="btn" data-action="theme-light" title="Light preview" aria-label="Light preview">Light</button><button class="btn" data-action="theme-dark" title="Dark preview" aria-label="Dark preview">Dark</button></div>'+
       '<div class="menu-wrap"><button class="btn primary" data-action="export-toggle">'+esc(t('editor.export'))+' ▾</button>'+
       '<div class="menu" id="export-menu" aria-label="'+esc(t('side.kind'))+'" hidden>'+exportKinds.map(([kind,label])=>'<button data-action="export-kind" data-kind="'+kind+'">'+esc(label)+'</button>').join('')+'</div></div>'+
-      '<button class="btn icon quiet" data-action="close" title="'+esc(t('editor.close'))+'" aria-label="'+esc(t('editor.close'))+'">×</button>'+
+      '<div class="mode-group" role="group" aria-label="'+esc(t('editor.workspaceLayout'))+'">'+modeButton('split','editor.workspaceSplit','◫')+modeButton('full','editor.workspaceFull','⛶')+modeButton('closed','editor.workspaceCollapse','−')+'</div>'+
       '</div></header>'+
       '<div class="recovery" id="recovery"><span>'+esc(t('editor.recovery'))+'</span><button class="btn" data-action="recovery-restore">'+esc(t('editor.restoreDraft'))+'</button><button class="btn quiet" data-action="recovery-fresh">'+esc(t('editor.freshDraft'))+'</button></div>'+
       '<main class="body"><aside class="rail"><div class="pane-head"><span class="pane-title">'+esc(t('editor.messages'))+'</span><span class="pane-meta" id="message-count"></span></div><div class="messages" id="messages"></div></aside>'+
       '<section class="editor"><div class="pane-head"><div class="editor-head"><span class="pane-title">'+esc(t('editor.edit'))+'</span><span class="active-title" id="active-title"></span></div><button class="btn quiet" data-action="restore-message" title="'+esc(t('editor.restoreMessage'))+'">↺</button></div><div class="blocks" id="blocks"></div>'+
       '<div class="add-row"><button class="btn" data-action="add-text">+ '+esc(t('editor.addText'))+'</button><button class="btn" data-action="add-code">+ '+esc(t('editor.addCode'))+'</button><button class="btn" data-action="add-table">+ '+esc(t('editor.addTable'))+'</button><button class="btn" data-action="add-image">+ '+esc(t('editor.addImage'))+'</button></div></section>'+
-      '<section class="preview"><div class="pane-head preview-head"><span class="pane-title">'+esc(t('editor.preview'))+'</span><span class="preview-status" id="preview-status"></span></div><div class="frame-wrap"><iframe class="frame" id="frame" sandbox="allow-scripts" title="'+esc(t('editor.preview'))+'"></iframe></div></section></main></div>';
+      '<section class="preview"><div class="pane-head preview-head"><span class="pane-title">'+esc(t('editor.preview'))+'</span><span class="preview-status" id="preview-status"></span><button class="btn" data-action="original" id="original">'+esc(t('editor.workspaceOriginal'))+'</button></div><div class="frame-wrap"><iframe class="frame" id="frame" sandbox="allow-scripts" title="'+esc(t('editor.preview'))+'"></iframe></div></section></main></div>';
     doc.documentElement.append(host);
 
     let current=draft,activeId=current.order[0]||null;
@@ -230,6 +235,77 @@
     const previewUrl=root.chrome?.runtime?.getURL?.("editor-preview.html")||null;
     const win=doc.defaultView||root;
     const $=key=>shadow.getElementById(key);
+    const siteStyle=doc.createElement('style');
+    siteStyle.dataset.archiveOwned='editor-layout';
+    doc.head.append(siteStyle);
+    let workspaceMode='full',splitShare=.51,dragPointer=null;
+    try{const saved=Number(win.sessionStorage.getItem('pagecraft-editor-split-share'));if(saved>=.30&&saved<=.76)splitShare=saved;}catch{}
+    const turnSelector='[data-message-id],[data-chatgpt-search-message-ids]';
+    function originalTurn(key){
+      for(const el of doc.querySelectorAll(turnSelector)){
+        if(el.closest('[hidden],[aria-hidden="true"],[data-archive-owned]')||!el.getClientRects().length)continue;
+        if(el.getAttribute('data-message-id')===key||(el.getAttribute('data-chatgpt-search-message-ids')||'').trim().split(/\s+/).includes(key))return el;
+      }
+      return null;
+    }
+    function originalScroller(node){
+      for(let p=node?.parentElement;p&&p!==doc.body;p=p.parentElement)if(p.scrollHeight>p.clientHeight&&/auto|scroll/.test(win.getComputedStyle(p).overflowY))return p;
+      return doc.scrollingElement;
+    }
+    function preserveOriginalPosition(change){
+      const middle=win.innerHeight*.46;
+      let anchor=null,score=Infinity;
+      for(const el of doc.querySelectorAll(turnSelector)){
+        if(el.closest('[hidden],[aria-hidden="true"],[data-archive-owned]'))continue;
+        const r=el.getBoundingClientRect();
+        if(r.bottom<1||r.top>=win.innerHeight||!r.height)continue;
+        const distance=Math.abs(r.top-middle);
+        if(distance<score){anchor=el;score=distance;}
+      }
+      const scroller=originalScroller(anchor),y=anchor?.getBoundingClientRect().top,previous=scroller?.scrollTop;
+      change();
+      if(scroller){
+        const shift=anchor?anchor.getBoundingClientRect().top-y:0;
+        const target=anchor?scroller.scrollTop+shift:previous;
+        if(Math.abs(target-scroller.scrollTop)>1)scroller.scrollTop=target;
+      }
+    }
+    function applySplitWidth(){
+      const vw=win.innerWidth, max=vw-Math.min(340,Math.floor(vw*.33)),min=Math.min(410,Math.floor(vw*.58));
+      const width=Math.max(min,Math.min(max,Math.round(vw*splitShare)));
+      host.style.setProperty('--pc-editor-width',width+'px');
+      $('workspace-divider').setAttribute('aria-valuenow',String(Math.round(width/vw*100)));
+      $('workspace-divider').setAttribute('aria-valuemin',String(Math.round(min/vw*100)));
+      $('workspace-divider').setAttribute('aria-valuemax',String(Math.round(max/vw*100)));
+      siteStyle.textContent=workspaceMode==='split'?'html > body{width:calc(100% - '+width+'px)!important;max-width:calc(100% - '+width+'px)!important;}':'';
+    }
+    function setWorkspaceMode(mode,{focus=true}={}){
+      if(closed||!['full','split','closed'].includes(mode))return;
+      const was=workspaceMode;
+      preserveOriginalPosition(()=>{workspaceMode=mode;host.dataset.mode=mode;applySplitWidth();});
+      $('reopen').hidden=mode!=='closed';
+      for(const k of ['split','full'])shadow.querySelector('.mode-group [data-action="mode-'+k+'"]').setAttribute('aria-pressed',String(mode===k));
+      if(focus&&mode==='closed'){$('reopen').focus({preventScroll:true});}
+      else if(focus&&was==='closed')shadow.querySelector('.mode-group [data-action="mode-split"]').focus({preventScroll:true});
+      if(mode==='closed'){closeGraph();flushTyping();scheduleSave();}
+    }
+    function resizeWorkspace(share){
+      splitShare=Math.min(.76,Math.max(.30,share));preserveOriginalPosition(applySplitWidth);
+      try{win.sessionStorage.setItem('pagecraft-editor-split-share',String(splitShare));}catch{}
+    }
+    const onViewportResize=()=>{if(workspaceMode==='split')preserveOriginalPosition(applySplitWidth);};
+    win.addEventListener('resize',onViewportResize);
+    const divider=$('workspace-divider');
+    divider.addEventListener('pointerdown',e=>{if(e.button!==0)return;dragPointer=e.pointerId;divider.setPointerCapture?.(e.pointerId);e.preventDefault();});
+    divider.addEventListener('pointermove',e=>{if(dragPointer===e.pointerId)resizeWorkspace((win.innerWidth-e.clientX)/win.innerWidth);});
+    divider.addEventListener('lostpointercapture',()=>{dragPointer=null;});
+    divider.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();resizeWorkspace(e.key==='Home'?.30:e.key==='End'?.76:splitShare+(e.key==='ArrowLeft'?.03:-.03));});
+    function revealOriginal(){
+      const turn=originalTurn(activeId);
+      if(!turn){$('preview-status').textContent=t('editor.workspaceOriginalMissing');return;}
+      if(workspaceMode!=='split')setWorkspaceMode('split',{focus:false});
+      turn.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    }
     const byMessage=key=>current.items.find(item=>item.id===key);
     const blocks=key=>current.blocksByMessage[key]||[];
     const activeBlocks=()=>activeId?blocks(activeId):[];
@@ -296,10 +372,12 @@
         if(!root.ChatExportDilRender?.cardDiagramEntries(node).some(entry=>entry.original===options.source))return;
       }
       const src=card?options.source:M.sourceOf(block.raw);
-      const original=M.parse(card?src:M.sourceOf(block.diagramOriginalRaw||block.raw)||'');
+      const originalSrc=card?src:M.sourceOf(block.diagramOriginalRaw||block.raw)||'';
+      let original=M.parse(originalSrc);
       const editKey=card?JSON.stringify(path):null;
       const stored=card?[...(item.dil.visualEdits||[])].reverse().find(e=>e.type==='set-card-diagram'&&e.original===src&&JSON.stringify(e.path)===editKey):null;
-      const graph=(card?M.clean(stored?.diagram):(block.diagramSourceRaw===block.raw&&M.clean(block.diagram)))||M.parse(src||'');
+      const manual=card?M.clean(stored?.diagram):(block.diagramSourceRaw===block.raw&&M.clean(block.diagram));
+      let graph=manual||original;
       if(!graph)return;
       closeGraph();
       const initialRaw=block.raw,dialog=doc.createElement('dialog'),frame=doc.createElement('iframe');
@@ -314,7 +392,10 @@
         const updated=M.clean(event.data.graph);
         const currentBlock=blocks(messageId).find(b=>b.id===blockId);
         if(!updated||!currentBlock||currentBlock.raw!==initialRaw){closeGraph();return;}
-        const raw=M.toFence(updated);if(!raw)return;
+        const untouched=JSON.stringify(updated)===JSON.stringify(graph);
+        const restoring=event.data.restoreOriginal===true&&original&&JSON.stringify(updated)===JSON.stringify(original);
+        if(untouched&&!restoring){closeGraph();return;}
+        const raw=restoring?(card?initialRaw:currentBlock.diagramOriginalRaw||initialRaw):M.toFence(updated);if(!restoring&&!raw)return;
         closeGraph();previewEditing=false;previewFocusId=messageId;previewBlockId=blockId;
         commit(()=>{
           if(card){
@@ -323,15 +404,23 @@
             const ops=liveItem.dil.visualEdits||=[];
             const old=ops.findIndex(e=>e.type==='set-card-diagram'&&e.original===src&&JSON.stringify(e.path)===editKey);
             const op={type:'set-card-diagram',path:[...path],relative:[...relative],segmentIndex:currentBlock.segmentIndex,original:src,source:M.sourceOf(raw),diagram:updated};
-            if(old<0)ops.push(op);else ops[old]=op;
+            if(restoring){if(old>=0)ops.splice(old,1);}else if(old<0)ops.push(op);else ops[old]=op;
             liveItem.editorUiDirty=true;return;
           }
-          currentBlock.diagramOriginalRaw??=initialRaw;currentBlock.diagram=updated;currentBlock.raw=raw;currentBlock.diagramSourceRaw=raw;
+          currentBlock.diagramOriginalRaw??=initialRaw;
+          currentBlock.raw=raw;
+          if(restoring){delete currentBlock.diagram;delete currentBlock.diagramSourceRaw;}
+          else {currentBlock.diagram=updated;currentBlock.diagramSourceRaw=raw;}
         });
       };
       graphDialog={dialog,listen,focus};
       win.addEventListener('message',listen);dialog.addEventListener('cancel',e=>{e.preventDefault();closeGraph();});
-      frame.addEventListener('load',()=>frame.contentWindow?.postMessage({type:'pc-graph-init',graph,original,theme:current.theme,locale:I18n?.tag||'en',documentWidth:Math.max(320,Math.min(1400,Number(options.width)||720))},'*'),{once:true});
+      frame.addEventListener('load',async()=>{
+        const native=await root.PageCraftDiagram?.hydrate(originalSrc,current.theme,original);
+        if(graphDialog?.dialog!==dialog)return;
+        if(native){original=native;if(!manual)graph=native;}
+        frame.contentWindow?.postMessage({type:'pc-graph-init',graph,original,theme:current.theme,locale:I18n?.tag||'en',documentWidth:Math.max(320,Math.min(1400,Number(options.width)||$('frame').getBoundingClientRect().width||720))},'*');
+      },{once:true});
       frame.src=root.chrome.runtime.getURL('diagram-editor.html');dialog.append(frame);shadow.append(dialog);dialog.showModal();
     }
     function previewMessage(event){
@@ -361,6 +450,29 @@
       }
       if(typeof data.id!=='string'||!current.order.includes(data.id))return;
       if(data.type==='chat-export:edit-diagram'||data.type==='chat-export:edit-card-diagram'){openGraph(data.id,data.blockId,data);return;}
+      if(data.type==='chat-export:dil-block-layout'){
+        const item=byMessage(data.id),block=blocks(data.id).find(x=>x.id===data.blockId);
+        if(!item?.dil||block?.kind!=='card'||!Array.isArray(data.edits))return;
+        const edits=data.edits.slice(0,24).filter(e=>['set-block-layout','edit-card-sibling'].includes(e?.type)&&Array.isArray(e.path)&&e.path.length<48&&e.path.every(v=>Number.isInteger(v)&&v>=0)&&typeof e.expectedType==='string'&&e.expectedType.length<=120).flatMap(e=>{
+          const op={type:e.type,path:e.path,expectedType:e.expectedType};
+          if(e.type==='edit-card-sibling'){
+            if(!e.path.length||!['remove','insert-text','move'].includes(e.action))return [];
+            if(e.action==='insert-text'&&typeof e.text!=='string'||e.action==='move'&&!(Number.isInteger(e.to)&&e.to>=0))return [];
+            return [{...op,action:e.action,text:e.action==='insert-text'?e.text.slice(0,1000):null,to:e.action==='move'?e.to:null}];
+          }
+          const layout={};
+          for(const key of ['textAlign','blockAlign'])if(['left','center','right'].includes(e.layout?.[key]))layout[key]=e.layout[key];
+          for(const [key,min,max] of [['width',48,2400],['gap',0,160],['padding',0,120]])if(Number.isInteger(e.layout?.[key]))layout[key]=Math.min(max,Math.max(min,e.layout[key]));
+          return e.reset===true||Object.keys(layout).length?[{...op,layout,reset:e.reset===true}]:[];
+        });
+        if(!edits.length)return;
+        previewEditing=false;previewFocusId=data.id;previewBlockId=data.blockId;
+        flushTyping();pushHistory(snapshot(current));
+        (item.dil.visualEdits||=[]).push(...edits);item.editorUiDirty=true;
+        // The live card already applies the change. Saving without rebuilding avoids jumping
+        // to a new viewport or losing adjacent card-state interactions.
+        scheduleSave();return;
+      }
       if(data.type==='chat-export:dil-arrow-align'){
         const item=byMessage(data.id),block=blocks(data.id).find(b=>b.id===data.blockId);
         if(!item?.dil||block?.kind!=='card'||!Array.isArray(data.path)||data.path.some(p=>!Number.isInteger(p)||p<0)||!['left','center','right'].includes(data.align))return;
@@ -456,8 +568,10 @@
         scrollEditorBlock(data.blockId);
         if(data.type==='chat-export:select-image'){
           const index=Number.isInteger(data.imageIndex)?data.imageIndex:0;
-          if(body.classList.contains('editing-open'))openImageEditor(block,index);
-          else pendingImage={id:data.id,blockId:data.blockId,index};
+          if(!body.classList.contains('editing-open')){
+            const toggle=$('toggle-editor');toggle.click();
+          }
+          openImageEditor(block,index);
         }
         return;
       }
@@ -736,6 +850,8 @@
     function clickAction(action,target){
       const key=target.dataset.messageId||activeId,blockKey=target.dataset.blockId;
       if(action==='close'){close();return;}
+      if(action.startsWith('mode-')){setWorkspaceMode(action.slice(5));return;}
+      if(action==='original'){revealOriginal();return;}
       if(action==='visual-open'){const article=target.closest('.block');const block=activeBlocks().find(x=>x.id===target.dataset.blockId);if(block&&article)openVisualEditor(block,article.querySelector('.block-body'));return;}
       if(action==='image-open'){const block=activeBlocks().find(x=>x.id===target.dataset.blockId);if(block)openImageEditor(block,0);return;}
       if(action==='graph-open'){openGraph(activeId,target.dataset.blockId);return;}
@@ -814,11 +930,13 @@
       releaseRailScroll();clearTimeout(blockScrollTimer);
       if(listSyncFrame){win.cancelAnimationFrame?.(listSyncFrame);clearTimeout(listSyncFrame);}if(blockSyncFrame){win.cancelAnimationFrame?.(blockSyncFrame);clearTimeout(blockSyncFrame);}
       win.removeEventListener?.('message',previewMessage);
+      win.removeEventListener('resize',onViewportResize);
+      preserveOriginalPosition(()=>siteStyle.remove());
       saveDraft(current).catch(()=>{});
       closed=true;try{host.remove();}catch{}options.onClose?.();
     }
-    const api={close,setBusy,get draft(){return current;},refresh:()=>{render();schedulePreview();}};
-    render();scheduleSave();schedulePreview();return api;
+    const api={close,setBusy,setWorkspaceMode,get mode(){return workspaceMode;},get draft(){return current;},refresh:()=>{render();schedulePreview();}};
+    setWorkspaceMode('split',{focus:false});render();scheduleSave();schedulePreview();return api;
   }
 
   const api={createDraft,parseItem,splitMarkdown,composeHtmlItems,composeBlockRaw,cloneBlocks,mount,latestDraft,saveDraft,deleteDraft};
