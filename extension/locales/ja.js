@@ -755,4 +755,9 @@
   'editor.vector.tooLarge': "編集後の図がサイズ上限を超えたため、保存できませんでした。",
   'editor.vector.mdConfirm': "単体の Markdown では Mermaid のソースのみ保持されます。図の編集を残すにはキャンセルして、リソース ZIP、HTML、PDF のいずれかを選択してください。Markdown を続けますか？",
   'editor.vector.asset': "編集済みの図",
+  'editor.vector.addNode': "ノードを追加",
+  'editor.vector.newNode': "新しいノード",
+  'editor.vector.connect': "このノードから接続",
+  'editor.vector.chooseTarget': "別のノードを選んで接続します。",
+  'editor.vector.linkFailed': "ノードを離してから、もう一度接続してください。",
 };

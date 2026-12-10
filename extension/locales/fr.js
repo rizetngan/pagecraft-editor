@@ -755,4 +755,9 @@
   'editor.vector.tooLarge': "Le diagramme modifié dépasse la taille autorisée et n’a pas été enregistré.",
   'editor.vector.mdConfirm': "Le Markdown seul conserve uniquement le code Mermaid. Pour conserver les modifications visuelles, annulez puis choisissez le ZIP de ressources, le HTML ou le PDF. Continuer en Markdown ?",
   'editor.vector.asset': "Diagramme modifié",
+  'editor.vector.addNode': "Ajouter un nœud",
+  'editor.vector.newNode': "Nouveau nœud",
+  'editor.vector.connect': "Relier à partir de ce nœud",
+  'editor.vector.chooseTarget': "Sélectionnez un autre nœud à relier.",
+  'editor.vector.linkFailed': "Écartez les nœuds, puis réessayez.",
 };

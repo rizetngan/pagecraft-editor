@@ -755,4 +755,9 @@
   'editor.vector.tooLarge': "El diagrama editado supera el tamaño máximo y no se guardó.",
   'editor.vector.mdConfirm': "El Markdown independiente solo conserva el código Mermaid. Para conservar los cambios visuales, cancela y elige ZIP de recursos, HTML o PDF. ¿Continuar con Markdown?",
   'editor.vector.asset': "Diagrama editado",
+  'editor.vector.addNode': "Añadir nodo",
+  'editor.vector.newNode': "Nodo nuevo",
+  'editor.vector.connect': "Conectar desde este nodo",
+  'editor.vector.chooseTarget': "Selecciona otro nodo para conectarlo.",
+  'editor.vector.linkFailed': "Separa los nodos e inténtalo de nuevo.",
 };

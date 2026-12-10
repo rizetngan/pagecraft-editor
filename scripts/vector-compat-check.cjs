@@ -54,6 +54,19 @@ const server=http.createServer((req,res)=>{
     label.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0}));
     const field=ws().querySelector('dialog label input');field.value='Try again';
     [...ws().querySelectorAll('dialog button')].find(b=>b.textContent==='Apply properties').click();
+    [...ws().querySelectorAll('dialog button')].find(b=>b.textContent==='Add node').click();
+  });
+  await p.waitForFunction(()=>ws().querySelectorAll('dialog svg g.node').length===5);
+  await p.evaluate(()=>{
+    const btn=label=>[...ws().querySelectorAll('dialog button')].find(b=>b.textContent===label);
+    btn('Connect from this node').click();
+    const target=[...ws().querySelectorAll('dialog svg g.node')].find(x=>x.textContent.trim()==='Done');
+    target.querySelector('.label-container').dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0}));
+  });
+  const expanded=await state();
+  for(const [id,d] of Object.entries(before))assert.equal(expanded[id],d,'must not redraw an existing edge');
+  assert.equal(Object.keys(expanded).length,5);
+  await p.evaluate(()=>{
     [...ws().querySelectorAll('dialog button')].find(b=>b.textContent==='Apply').click();
   });
   await p.waitForFunction(()=>pc.draft.blocksByMessage.m0[1].vector);
@@ -77,7 +90,7 @@ const server=http.createServer((req,res)=>{
     const clean=decodeURIComponent(v.image);
     return {label:clean.includes('Try again'),noFocusMarkup:!clean.includes('data-pcv-selected'),paths:D.connectedNodes(svg,v.topology).size};
   });
-  assert.deepEqual(reopened,{label:true,noFocusMarkup:true,paths:4});
-  console.log('PASS: reverse/group/feedback/branch structure, instance isolation and ambiguous native fallback, connected drag only updates its paths, undo, vector label edit and exact HTML/PDF output even with duplicate fences.');
+  assert.deepEqual(reopened,{label:true,noFocusMarkup:true,paths:5});
+  console.log('PASS: reverse/group/feedback/branch structure, instance isolation and ambiguous native fallback, connected drag only updates its paths, undo, vector label edit plus add/connect and exact HTML/PDF output even with duplicate fences.');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

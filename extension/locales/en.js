@@ -769,4 +769,9 @@
   'editor.vector.tooLarge': "The edited diagram exceeds the size limit and was not saved.",
   'editor.vector.mdConfirm': "Standalone Markdown keeps Mermaid source only. Cancel and choose Resource ZIP, HTML or PDF to keep visual edits. Continue with Markdown?",
   'editor.vector.asset': "Edited diagram",
+  'editor.vector.addNode': "Add node",
+  'editor.vector.newNode': "New node",
+  'editor.vector.connect': "Connect from this node",
+  'editor.vector.chooseTarget': "Select another node to connect.",
+  'editor.vector.linkFailed': "Move the nodes apart and try again.",
 };

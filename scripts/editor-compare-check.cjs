@@ -48,9 +48,15 @@ const graphSource=process.env.PC_GRAPH_SOURCE?fs.readFileSync(process.env.PC_GRA
   const card=await page.waitForFrame(async f=>!!(await f.$('.dil-editor-text[data-dil-text-path]')),{timeout:15000});
   await card.evaluate(()=>{
    const select=value=>[...document.querySelectorAll('.dil-editor-text')].find(e=>e.textContent===value);
-   select('Brand awareness').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,shiftKey:true}));
-   select('Share product value').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,shiftKey:true}));
-   [...document.querySelectorAll('[role=toolbar] button')].find(e=>e.textContent==='Center').click();
+   const first=select('Brand awareness').firstChild,last=select('Share product value').firstChild;
+   const range=document.createRange();range.setStart(first,1);range.setEnd(last,4);
+   getSelection().removeAllRanges();getSelection().addRange(range);
+   last.parentElement.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+  });
+  await card.waitForFunction(()=>document.querySelector('[data-pc-range-handle]')?.hidden===false);
+  await card.evaluate(()=>{
+   document.querySelector('[data-pc-range-handle]').click();
+   [...document.querySelectorAll('[data-pc-range-panel] button')].find(e=>e.textContent==='Center').click();
   });
   await page.waitForFunction(()=>pc.draft.items[0].dil.visualEdits?.length===2);
   assert.deepEqual(await card.$$eval('[data-pc-layout-type="text"],[data-pc-layout-type="caption"]',els=>els.map(e=>getComputedStyle(e).textAlign)),['center','center']);
@@ -94,8 +100,12 @@ const graphSource=process.env.PC_GRAPH_SOURCE?fs.readFileSync(process.env.PC_GRA
   await editedPage.close();
   // Insert and reorder from the same nearby toolbar, then roll back the last edit.
   await card.evaluate(()=>{
-   [...document.querySelectorAll('.dil-editor-text')].find(el=>el.textContent==='Share product value').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,shiftKey:true}));
-   const bar=document.querySelector('[role=toolbar]');
+   const target=[...document.querySelectorAll('.dil-editor-text')].find(el=>el.textContent==='Share product value');
+   const r=target.getBoundingClientRect();
+   getSelection().removeAllRanges();
+   target.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
+   document.querySelector('[data-pc-layout-handle]').click();
+   const bar=document.querySelector('[data-pc-layout-panel]');
    [...bar.querySelectorAll('button')].find(e=>e.textContent==='+').click();
    const field=bar.querySelector('input[type=text]');field.value='Inserted review note';
    field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));

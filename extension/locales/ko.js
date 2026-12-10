@@ -755,4 +755,9 @@
   'editor.vector.tooLarge': "편집된 도형이 크기 제한을 초과하여 저장되지 않았습니다.",
   'editor.vector.mdConfirm': "단독 Markdown은 Mermaid 소스만 보존합니다. 시각적 편집을 유지하려면 취소한 후 리소스 ZIP, HTML 또는 PDF를 선택하세요. Markdown으로 계속할까요?",
   'editor.vector.asset': "편집된 도형",
+  'editor.vector.addNode': "노드 추가",
+  'editor.vector.newNode': "새 노드",
+  'editor.vector.connect': "이 노드에서 연결",
+  'editor.vector.chooseTarget': "연결할 다른 노드를 선택하세요.",
+  'editor.vector.linkFailed': "노드를 서로 떨어뜨린 뒤 다시 시도하세요.",
 };

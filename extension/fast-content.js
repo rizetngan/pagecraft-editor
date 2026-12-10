@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.10.1';
+  const version='1.11.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -76,7 +76,7 @@ ${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>
       // Cards are drawn to PNG in the sandbox; if that fails, text alone is kept.
       // Their search images are downloaded first (the sandbox cannot fetch them) and drawn in.
       // The pictures are kept on the message, so a card drawn again later does not download them again.
-      const cards=(async()=>{try{try{dil.images=m.cardPictures=await pictures(m);}catch(e){if(e?.name==='AbortError')throw e;}const result=await snapshot(dil);applySnapshot(m,result);m.renderTimings={...result.timings,roundTripMs:round(performance.now()-sent)};}
+      const cards=(async()=>{try{try{dil.images=m.cardPictures=await pictures(m);}catch(e){if(e?.name==='AbortError')throw e;}const view=cardView(),result=await snapshot(dil,view);applySnapshot(m,{...result,presentation:result.presentation??view});m.renderTimings={...result.timings,roundTripMs:round(performance.now()-sent)};}
       // A drawing that failed as a whole (it timed out) while the program runs keeps the cards, each
       // marked as having no picture: the HTML export still shows them working, the ZIP keeps their text
       // and says so, and they are drawn again later.
@@ -93,27 +93,31 @@ ${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>
   // What the fallback text leaves out, folded under it: quizzes and images from the card data, then the card's other words.
   const rescueMd=r=>{if(!r)return null;const body=[r.tree?cardMd(r.tree).trim():'',r.words.map(w=>`- ${w}`).join('\n')].filter(Boolean).join('\n\n');return body?`> [!note]- ${t('md.rescued')}\n${body.split('\n').map(l=>l?`> ${l}`:'>').join('\n')}`:null;};
   const cardMd=tree=>dilRender.toMarkdown(tree,{widget:id=>`\u0000APPBLOCK:${id}\u0000`});
-  function applySnapshot(m,result){m.cardPresentation=result.presentation??{revision:1,theme:'light',width:700};m.segments=result.segments.map(s=>({kind:s.kind,tree:s.tree,md:cardMd(s.tree),png:s.png,width:s.width,height:s.height,error:s.error,list:s.kind==='card'?pictureListOf(s.tree):null,looseList:s.kind==='card'?pictureListOf(s.tree,true):null}));m.staticMd=m.segments.map(s=>s.md).filter(Boolean).join('\n\n');m.variants=result.variants||[];m.unknownComponents=dilRender?.unknownComponents?.(m.segments.map(s=>s.tree))||[];}
-  // A card drawn while the tab is in the background has no layout and no picture. Those cards are
-  // drawn again, one message at a time, when the tab is visible again and before an export that uses
-  // card pictures. A new result is kept only if it has more pictures; a card that keeps failing is tried three times.
-  // A drawing that failed as a whole (it timed out) left only the text: that message is drawn again too,
-  // and the first drawing that works is kept even without pictures, for the text of its other states.
+  const cardView=(view={})=>dilRender?.presentationOf?.(view)??{revision:1,theme:view.theme==='dark'?'dark':'light',width:view.width||700};
+  const cardSegment=s=>({kind:s.kind,tree:s.tree,md:s.tree?cardMd(s.tree):'',png:s.png,width:s.width,height:s.height,error:s.error,
+    list:s.kind==='card'?pictureListOf(s.tree):null,looseList:s.kind==='card'?pictureListOf(s.tree,true):null});
+  function applySnapshot(m,result){m.cardPresentation=result.presentation??cardView();m.segments=result.segments.map(cardSegment);m.staticMd=m.segments.map(s=>s.md).filter(Boolean).join('\n\n');m.variants=result.variants||[];m.unknownComponents=dilRender?.unknownComponents?.(m.segments.map(s=>s.tree))||[];}
+  // Redraw only missing pictures. The original segment order is the identity anchor:
+  // a retry may evaluate dynamic code differently, so never import a moved/changed card.
   const pictured=segments=>(segments||[]).filter(s=>s.kind==='card'&&s.png).length;
-  // Every picture any try drew is kept: a card drawn before and missing now keeps the earlier picture,
-  // only when it is the same card with the same content (a program can order its cards differently
-  // each run); a card that cannot be matched keeps its text and is reported, never another card's picture.
-  const sameCard=(a,b)=>JSON.stringify(a.tree)===JSON.stringify(b.tree);
-  const mergeSegments=(old,next)=>!old||old.length!==next.length||old.some((s,i)=>s.kind!==next[i].kind)?next:next.map((s,i)=>s.kind==='card'&&!s.png&&old[i].png&&sameCard(s,old[i])?{...s,png:old[i].png,width:old[i].width,height:old[i].height,error:undefined}:s);
+  const sameCard=(a,b)=>a?.kind==='card'&&b?.kind==='card'&&a.tree&&b.tree&&JSON.stringify(a.tree)===JSON.stringify(b.tree);
+  const withRaster=(card,shot)=>({...card,png:shot.png,width:shot.width,height:shot.height,error:undefined});
+  const mergeSegments=(old,next)=>{
+    if(!old?.length)return next;
+    if(old.length!==next.length||old.some((card,i)=>card.kind!==next[i].kind))return old;
+    return old.map((card,i)=>card.png||!sameCard(card,next[i])?card:next[i].png?withRaster(card,next[i]):{...card,error:next[i].error??card.error});
+  };
   const failedCards=m=>!m.renderError&&(m.redraws||0)<3&&(m.segments?m.segments.some(s=>s.kind==='card'&&!s.png&&s.error):!!m.drawError);
   let redrawing=null;
   function redrawCards(only=null){if(redrawing)return redrawing;const owner=state,todo=(state?.messages||[]).filter(m=>m.dil?.code&&failedCards(m)&&(!only||only.includes(m.id)));
     if(!todo.length||!dilRender||document.visibilityState!=='visible')return Promise.resolve(0);
     redrawing=(async()=>{const sandbox=startSandbox(),snapshot=globalThis.ChatExportDilSnapshot||sandbox?.client?.snapshot;let fixed=0;try{if(!snapshot)return 0;
       for(const m of todo){if(state!==owner||document.visibilityState!=='visible')break;m.redraws=(m.redraws||0)+1;
-        try{const result=await snapshot({...m.dil,contentReferences:m.contentReferences,images:m.cardPictures||{}});
-          const segments=mergeSegments(m.segments,result.segments||[]);
-          if(state===owner&&(m.segments&&!m.drawError?pictured(segments)>pictured(m.segments):segments.length)){applySnapshot(m,{...result,segments});delete m.drawError;fixed++;}}catch{}}
+        try{const view=m.cardPresentation??cardView(),result=await snapshot({...m.dil,contentReferences:m.contentReferences,images:m.cardPictures||{}},view);
+          const renderedView=result.presentation??view;
+          if(!Array.isArray(result.segments)||renderedView.theme!==view.theme)continue;
+          const segments=mergeSegments(m.segments,result.segments);
+          if(state===owner&&(m.segments&&!m.drawError?pictured(segments)>pictured(m.segments):segments.length)){applySnapshot(m,{...result,segments,presentation:renderedView});delete m.drawError;fixed++;}}catch{}}
     }finally{sandbox?.client.close();redrawing=null;}return fixed;})();return redrawing;}
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!busyFlag)redrawCards();});
   const safeName=id=>String(id).replace(/[^\w-]/g,'_');
@@ -809,8 +813,19 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // 整段对话导出为 HTML: the archive pass above, then html-export.js lays out the page. Card
   // segments stay tokens, which the page replaces with working cards.
   const htmlSegments=m=>m.segments.map((s,i)=>s.kind==='card'?`\u0000CARD:${i}\u0000`:s.md).filter(Boolean).join('\n\n');
-  async function refreshEditedUi(items,assets,strict=false,presentation=null){
-    const samePresentation=item=>!item.nativeDiagrams?.sources?.length&&item.cardPresentation?.revision===presentation?.revision&&item.cardPresentation?.theme===presentation?.theme&&item.cardPresentation?.width===presentation?.width;
+  function sameCardNative(tree,previous,current,theme){
+    // A native snapshot affects only cards with an exactly matched source. If
+    // the bridge is unavailable, do not claim provenance for an unknown one.
+    if(!previous?.sources?.length&&!current?.sources?.length)return true;
+    const sources=dilRender?.cardDiagramSources?.(tree)??[];
+    if(!sources.length)return true;
+    const lookup=globalThis.PageCraftDiagram?.originalImage;
+    return lookup?sources.every(source=>lookup(previous,source,theme)===lookup(current,source,theme)):false;
+  }
+  async function refreshEditedUi(items,assets,strict=false,presentation=null,sourceItems=null){
+    const sameNative=(item,segment,theme)=>sameCardNative(segment.tree,item.cardRasterNative,item.nativeDiagrams,theme);
+    const samePresentation=item=>item.cardPresentation?.revision===presentation?.revision&&item.cardPresentation?.theme===presentation?.theme&&item.cardPresentation?.width===presentation?.width&&
+      (item.segments||[]).every(s=>s.kind!=='card'||sameNative(item,s,presentation.theme));
     const dirty=items.filter(item=>item.dil?.code&&(item.editorUiDirty||(presentation&&(item.segments||[]).some(s=>s.kind==='card')&&!samePresentation(item))));
     if(!dirty.length)return;
     const owned=editorSandbox?null:startSandbox(),evaluator=globalThis.ChatExportDilEvaluate||editorSandbox?.client||owned?.client,snapshotter=globalThis.ChatExportDilSnapshot||evaluator?.snapshot,appBlockPreview=globalThis.ChatExportAppBlockPreview||evaluator?.appblock;
@@ -818,7 +833,10 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       if(typeof snapshotter!=='function')throw Error('The isolated UI renderer is unavailable.');
       for(const item of dirty){
         const dil={...item.dil,contentReferences:item.contentReferences,images:item.cardPictures||{},nativeDiagrams:item.nativeDiagrams};
-        const changed=item.editorUiDirty,view=presentation||dilRender.presentationOf({theme:'light'});
+        const changed=item.editorUiDirty,view=presentation||cardView();
+        const old=item.segments||[],previous=sourceItems?.get(item.id);
+        const fallbackAllowed=c=>c?.png&&item.cardPresentation?.theme===view.theme&&sameNative(item,c,view.theme);
+        const missing=(segment,error)=>({...segment,png:null,width:undefined,height:undefined,error});
         let result;
         try{
           result=await snapshotter.call(evaluator,dil,view);
@@ -826,14 +844,26 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
           if(!Array.isArray(result?.segments))throw Error('The edited UI did not return renderable segments.');
         }catch(error){
           if(changed||!presentation)throw error;
-          // A pre-migration snapshot can have the wrong palette. Keep readable source
-          // and report the missing image rather than silently mixing themes.
-          item.segments=(item.segments||[]).map(s=>s.kind==='card'?{...s,png:null,error:error.message||String(error)}:s);
+          item.segments=old.map(s=>s.kind==='card'&&!fallbackAllowed(s)?missing(s,error.message||String(error)):s);
           continue;
         }
-        item.cardPresentation=result.presentation||view;
-        const rendered=result.segments.map(segment=>({kind:segment.kind,tree:segment.tree,md:segment.tree?cardMd(segment.tree):'',png:segment.png,width:segment.width,height:segment.height,error:segment.error,list:segment.kind==='card'?pictureListOf(segment.tree):null,looseList:segment.kind==='card'?pictureListOf(segment.tree,true):null}));
-        item.segments=(item.editorBlocks||[]).filter(block=>block.kind==='card').map(block=>rendered[block.sourceSegmentIndex]).filter(Boolean);
+        const actual=result.presentation??view,correctTheme=actual.theme===view.theme;
+        item.segments=(item.editorBlocks||[]).filter(block=>block.kind==='card').map(block=>{
+          const before=old[block.segmentIndex],drawn=result.segments[block.sourceSegmentIndex];
+          // Preserve the composed slot order, even if the retry added/removed a
+          // segment, or it would link the wrong png to the next card's Markdown.
+          if(drawn?.kind!=='card'&&!before)return null;
+          if(changed&&drawn?.kind!=='card')throw Error('An edited card no longer matches its original source position.');
+          const matches=sameCard(before,drawn);
+          const accepted=drawn?.kind==='card'&&(changed||matches);
+          const segment=accepted?cardSegment(drawn):before;
+          if(accepted&&correctTheme&&segment.png)return segment;
+          const original=changed?previous?.segments?.[block.sourceSegmentIndex]:before;
+          if(fallbackAllowed(original)&&(!changed||!item.appBlocksEdited&&sameCard(original,drawn)))return withRaster(segment,original);
+          return missing(segment,drawn?.error||item.drawError||t('dil.e.image'));
+        }).filter(Boolean);
+        item.cardPresentation=actual;
+        item.cardRasterNative=item.nativeDiagrams;
         item.staticMd=item.segments.map(segment=>segment.md).filter(Boolean).join('\n\n');
         if(changed)for(const block of dilRender.appBlocks(item.dil,item.contentReferences)){
           try{
@@ -852,8 +882,8 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const html=mode==='html',pdf=mode==='pdf',staticCards=mode==='zip'||mode==='pdf'||mode==='obsidian';
     const compose=globalThis.ChatExportEditor?.composeHtmlItems;
     if(!compose)throw Error(t('err.editorModule'));
-    const htmlItems=compose(draft),assets=[...(draft.assets||[])],warnings=[...(draft.warnings||[])],cards=[],items=[];
-    await refreshEditedUi(htmlItems,assets,true,staticCards&&dilRender?.presentationOf?dilRender.presentationOf({theme:draft.theme,width:pdf?688:700}):null);
+    const htmlItems=compose(draft),assets=(draft.assets||[]).filter(asset=>!staticCards||!['card-image','card-thumb'].includes(asset.kind)),warnings=[...(draft.warnings||[])],cards=[],items=[];
+    await refreshEditedUi(htmlItems,assets,true,staticCards?cardView({theme:draft.theme,width:pdf?688:700}):null,new Map((draft.items||[]).map(item=>[item.id,item])));
     const baseById=new Map(htmlItems.map(item=>[item.id,item]));
     const diagramPrefix='pc-'+crypto.randomUUID()+'-', diagramRecords=[];
     let diagramIndex=0;

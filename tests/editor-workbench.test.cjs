@@ -116,7 +116,15 @@ test('message selection, preview scrolling and the message rail stay synchronize
     ]});
     instance = Editor.mount(draft,{renderPreview:async()=> '<!doctype html><html></html>'});
     const host = dom.window.document.querySelector('[data-archive-owned="editor-workbench"]'),shadow=host.shadowRoot;
-    const frame=shadow.getElementById('frame'),sent=[],previewWindow={postMessage:message=>sent.push(message)};
+    const frame=shadow.getElementById('frame'),sent=[],previewWindow={postMessage:message=>{
+      sent.push(message);
+      if(message.type==='chat-export:capture-viewport')dom.window.dispatchEvent(new dom.window.MessageEvent('message',{
+        source:previewWindow,data:{type:'chat-export:viewport-captured',ticket:message.ticket,view:{y:325,anchors:[{id:'m1',block:null,top:-325}]}}
+      }));
+      if(message.type==='chat-export:restore-viewport')dom.window.dispatchEvent(new dom.window.MessageEvent('message',{
+        source:previewWindow,data:{type:'chat-export:viewport-restored'}
+      }));
+    }};
     Object.defineProperty(frame,'contentWindow',{configurable:true,value:previewWindow});
     const previewReady = () => dom.window.dispatchEvent(new dom.window.MessageEvent('message',{
       data:{type:'chat-export:preview-ready'},source:previewWindow
@@ -133,7 +141,7 @@ test('message selection, preview scrolling and the message rail stay synchronize
     await new Promise(resolve=>setTimeout(resolve,400));
     frame.dispatchEvent(new dom.window.Event('load'));
     previewReady();
-    assert.equal(sent.at(-1)?.offset,325,'preview rebuild restores the offset within a long message');
+    assert.deepEqual(sent.at(-1)?.view,{y:325,anchors:[{id:'m1',block:null,top:-325}]},'preview rebuild restores the exact reading position within the long message');
     const list=shadow.getElementById('messages'),rows=[...shadow.querySelectorAll('.message')];
     list.getBoundingClientRect=()=>({top:0,bottom:200,height:200});
     rows[0].getBoundingClientRect=()=>({top:-35,bottom:8});rows[1].getBoundingClientRect=()=>({top:14,bottom:70});

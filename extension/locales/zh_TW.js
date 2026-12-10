@@ -755,4 +755,9 @@
   'editor.vector.tooLarge': "修改後的圖形超過大小限制，未儲存。",
   'editor.vector.mdConfirm': "獨立 Markdown 只保留 Mermaid 原始碼。若要保留圖上的修改，請取消並選取資源 ZIP、HTML 或 PDF。繼續匯出 Markdown？",
   'editor.vector.asset': "編輯後的圖形",
+  'editor.vector.addNode': "新增節點",
+  'editor.vector.newNode': "新節點",
+  'editor.vector.connect': "從此節點連線",
+  'editor.vector.chooseTarget': "點選另一個節點完成連線。",
+  'editor.vector.linkFailed': "請將兩個節點分開後再連線。",
 };

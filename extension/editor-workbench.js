@@ -351,14 +351,25 @@
     function sendPreviewFocus(key,force=false,blockId=null,restoring=false){
       const nextBlock=blockId||null;
       if(!key||closed||(!force&&previewFocusId===key&&previewBlockId===nextBlock))return;
-      if(!restoring)previewFocusRevision++;
+      if(!restoring){previewFocusRevision++;awaitingViewport=false;}
       if(previewFocusId!==key||nextBlock)previewOffset=0;
       previewFocusId=key;previewBlockId=nextBlock;if(key===activeId)highlightEditorBlock(nextBlock);
-      if(!previewReady){pendingPreviewFocusId=key;pendingPreviewBlockId=nextBlock;return;}
+      if(!previewReady){if(!restoring)pendingViewport=null;pendingPreviewFocusId=key;pendingPreviewBlockId=nextBlock;return;}
       try{$('frame').contentWindow?.postMessage({type:'chat-export:focus-message',id:key,offset:previewOffset,blockId:nextBlock},'*');}catch{}
     }
     const previewOwnsFocus=()=>previewEditing||Date.now()-previewInputAt<800;
     const editorHasFocus=()=>!!shadow.activeElement?.matches('textarea,input,[contenteditable="true"]');
+    let pendingViewport=null, viewportRequest=null, lastViewport=null, viewportTicket=0, awaitingViewport=false;
+    function captureViewport(){
+      if(!previewReady)return Promise.resolve(null);
+      return new Promise(resolve=>{
+        const ticket=++viewportTicket;
+        function finish(value){clearTimeout(timer);if(viewportRequest?.ticket===ticket)viewportRequest=null;resolve(value);}
+        const timer=setTimeout(()=>finish(lastViewport),150);
+        viewportRequest?.finish(null);viewportRequest={ticket,finish};
+        $('frame').contentWindow?.postMessage({type:'chat-export:capture-viewport',ticket},'*');
+      });
+    }
     function schedulePreview(delay=350){
       if(previewEditing){previewDeferred=true;return;}
       previewDeferred=false;
@@ -366,12 +377,18 @@
       previewTimer=setTimeout(async()=>{
         const focusAtStart=previewFocusRevision;
         try{
-          const html=await options.renderPreview?.(current,activeId,previewOffset);
+          const html=await options.renderPreview?.(current,previewReady?null:activeId,previewOffset);
           if(closed||generation!==previewGeneration||!html)return;
           if(previewEditing){previewDeferred=true;return;}
-          // A block selected while the next preview was building must survive the iframe swap.
-          pendingPreviewFocusId=activeId;
-          pendingPreviewBlockId=focusAtStart!==previewFocusRevision&&previewFocusId===activeId?previewBlockId:null;
+          // Snapshot the view after the render, so a reader who scrolled during it
+          // stays at that later position. Explicit navigation always wins.
+          const wasReady=previewReady;
+          const view=wasReady&&focusAtStart===previewFocusRevision?await captureViewport():null;
+          if(closed||generation!==previewGeneration)return;
+          if(previewEditing){previewDeferred=true;return;}
+          pendingViewport=focusAtStart===previewFocusRevision?view:null;
+          pendingPreviewFocusId=pendingViewport?null:(previewFocusId||activeId);
+          pendingPreviewBlockId=focusAtStart!==previewFocusRevision&&previewFocusId===pendingPreviewFocusId?previewBlockId:null;
           previewReady=false;
           if(previewUrl){
             pendingHtml=html;
@@ -388,7 +405,7 @@
       const old=graphDialog;graphDialog=null;
       win.removeEventListener('message',old.listen);
       old.dialog.remove();
-      old.focus?.focus?.();
+      old.focus?.focus?.({preventScroll:true});
     }
     async function openVector(messageId,blockId){
       const block=blocks(messageId).find(b=>b.id===blockId),D=root.PageCraftDiagram,M=root.PageCraftGraph;
@@ -428,12 +445,12 @@
       if(!svg){status.textContent=t('editor.vector.locked');return;}
       stage.append(svg);
       let savedTopology=input?.topology||null;
-      const connections=D.connectedNodes(svg,savedTopology);
+      let connections=D.connectedNodes(svg,savedTopology);
       let initialArea=null;try{initialArea=svg.getBBox();}catch{}
-      const hitPaths=[...svg.querySelectorAll('path,line,polyline')].filter(eligible).slice(0,150);
+      const hitPaths=()=>[...svg.querySelectorAll('path,line,polyline')].filter(eligible).slice(0,150);
       function nearbyStroke(e){
         let nearest=null,distance=5,second=Infinity;
-        for(const path of hitPaths){
+        for(const path of hitPaths()){
           const rect=path.getBoundingClientRect();
           if(e.clientX<rect.left-6||e.clientX>rect.right+6||e.clientY<rect.top-6||e.clientY>rect.bottom+6)continue;
           if(win.getComputedStyle(path).stroke==='none')continue;
@@ -463,7 +480,7 @@
       const undo=button(t('editor.undo'),()=>{
         const action=undoStack.pop();if(!action)return;action();
         save.disabled=!undoStack.length;dirty=!!undoStack.length;undo.disabled=!dirty;
-        if(selected)select(selected);
+        if(selected&&svg.contains(selected))select(selected);else{selected=null;controls.replaceChildren();status.textContent=instruction;}
       });undo.disabled=true;bar.insertBefore(undo,reset);
       function change(action,restore){
         action();undoStack.push(restore);dirty=true;save.disabled=false;undo.disabled=false;
@@ -473,10 +490,100 @@
         const old=el.getAttribute(name);
         change(()=>el.setAttribute(name,value),()=>old===null?el.removeAttribute(name):el.setAttribute(name,old));
       }
+      let connectFrom=null, serial=0;
+      const nodeKeys=()=>new Map([...connections.keys()].map((el,i)=>[el,savedTopology.nodes[i][0]]));
+      const snapshotTopology=()=>{
+        if(!savedTopology||!connections.size)return savedTopology;
+        const els=[...connections.keys()];
+        return {...savedTopology,nodes:savedTopology.nodes.map(([key,label],i)=>[key,els[i].querySelector('.label')?.textContent??label])};
+      };
+      function editTopology(el,topology,insert){
+        const prior=savedTopology,priorMap=connections;
+        insert();const next=D.connectedNodes(svg,topology);
+        if(next.size!==topology.nodes.length){el.remove();return false;}
+        change(()=>{if(!el.isConnected)insert();savedTopology=topology;connections=next;},()=>{el.remove();savedTopology=prior;connections=priorMap;});
+        return true;
+      }
+      const newSvg=(name,attributes={})=>{
+        const el=doc.createElementNS(svg.namespaceURI,name);
+        for(const [k,v] of Object.entries(attributes))el.setAttribute(k,String(v));
+        return el;
+      };
+      const paint=(el,property,fallback)=>{
+        const v=el&&win.getComputedStyle(el).getPropertyValue(property);
+        return v&&/^(?:#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i.test(v)?v:fallback;
+      };
+      function graphBounds(el){
+        try{
+          const target=el.querySelector('.label-container')||el,r=target.getBoundingClientRect(),inv=svg.getScreenCTM().inverse();
+          const a=new win.DOMPoint(r.left,r.top).matrixTransform(inv),b=new win.DOMPoint(r.right,r.bottom).matrixTransform(inv);
+          const box={x:(a.x+b.x)/2,y:(a.y+b.y)/2,w:Math.abs(a.x-b.x)/2,h:Math.abs(a.y-b.y)/2};
+          return Object.values(box).every(Number.isFinite)&&box.w>0&&box.h>0?box:null;
+        }catch{return null;}
+      }
+      function nextKey(used){
+        let key;do{key='pc-local-'+(++serial);}while(used.includes(key));return key;
+      }
+      function addNode(){
+        editors.forEach(fn=>fn());
+        const original=snapshotTopology();if(!original||original.nodes.length>=100)return;
+        const key=nextKey(original.nodes.map(x=>x[0]));
+        const sample=[...connections.keys()][0],area=graphBounds(sample);
+        const bounds=svg.getBBox();
+        const x=Math.min(11750,bounds.x+bounds.width+96),y=area?.y??bounds.y+55;
+        const card=newSvg('g',{class:'node','data-pc-origin':'pc-flowchart-'+key+'-0',transform:'translate('+x+' '+y+')'});
+        const rect=newSvg('rect',{class:'label-container',x:-73,y:-24,width:146,height:48,rx:11});
+        const title=newSvg('text',{class:'label',x:0,y:0}),name=t('editor.vector.newNode');
+        rect.style.fill=paint(sample?.querySelector('.label-container'),'fill',current.theme==='dark'?'#1e354a':'#edf5fd');
+        rect.style.stroke=paint(sample?.querySelector('.label-container'),'stroke','#8298ae');
+        title.style.fill=paint(sample?.querySelector('.label text,.label'),'fill',current.theme==='dark'?'#e8eef6':'#163d63');
+        title.style.textAnchor='middle';title.style.dominantBaseline='central';title.style.fontSize='14px';title.textContent=name;
+        card.append(rect,title);
+        if(!editTopology(card,{...original,nodes:[...original.nodes,[key,name]]},()=>svg.append(card)))return;
+        // Show the new node without rescaling any original paths.
+        const old=svg.getAttribute('viewBox'),oldW=svg.getAttribute('width'),box=svg.viewBox.baseVal,needed=x+81-box.x;
+        if(needed>box.width){
+          const y0=box.y,h=box.height,x0=box.x;
+          svg.setAttribute('viewBox',[x0,y0,needed,h].join(' '));svg.setAttribute('width',Math.ceil(needed));
+          const undoNode=undoStack.at(-1);
+          undoStack[undoStack.length-1]=()=>{undoNode();svg.setAttribute('viewBox',old);if(oldW==null)svg.removeAttribute('width');else svg.setAttribute('width',oldW);};
+        }
+        select(title);
+        const field=controls.querySelector('input');field?.focus({preventScroll:true});field?.select();
+        stage.scrollLeft=stage.scrollWidth;
+      }
+      function linkNodes(from,to){
+        connectFrom=null;
+        const prior=snapshotTopology(),keys=nodeKeys(),a=graphBounds(from),b=graphBounds(to);
+        if(!prior||!a||!b||from===to||!keys.has(from)||!keys.has(to)||prior.edges.length>=250)return false;
+        const dx=b.x-a.x,dy=b.y-a.y;
+        const ratio=(n)=>Math.min(n.w/Math.abs(dx||1e-9),n.h/Math.abs(dy||1e-9));
+        const start=ratio(a),end=ratio(b);
+        // Overlapping nodes have no clear exterior connector. Move one first.
+        if(start+end>=.98)return false;
+        const n=v=>Number(v.toFixed(2)),x1=n(a.x+dx*start),y1=n(a.y+dy*start),x2=n(b.x-dx*end),y2=n(b.y-dy*end);
+        const pathKey=nextKey(prior.edges.map(x=>x[0])),line=newSvg('path',{class:'flowchart-link','data-id':pathKey,d:`M${x1},${y1}L${x2},${y2}`});
+        const fromLine=svg.querySelector('path.flowchart-link');
+        line.style.fill='none';line.style.stroke=paint(fromLine,'stroke',current.theme==='dark'?'#b8cce2':'#56728c');line.style.strokeWidth='1.6';
+        const marker=fromLine?.style.markerEnd;
+        if(marker&&/^url\(["']?#[\w:.-]+["']?\)$/.test(marker))line.style.markerEnd=marker;
+        else{
+          const markerId='pcv-'+win.crypto.randomUUID(),defs=newSvg('defs'),head=newSvg('marker',{id:markerId,viewBox:'0 0 8 8',markerWidth:8,markerHeight:8,refX:7,refY:4,orient:'auto'});
+          const triangle=newSvg('path',{d:'M0,0L8,4L0,8Z'});triangle.style.fill=line.style.stroke;head.append(triangle);defs.append(head);
+          const wrap=newSvg('g');wrap.append(defs,line);line.style.markerEnd='url(#'+markerId+')';
+          return editTopology(wrap,{...prior,edges:[...prior.edges,[pathKey,keys.get(from),keys.get(to)]]},()=>svg.prepend(wrap));
+        }
+        return editTopology(line,{...prior,edges:[...prior.edges,[pathKey,keys.get(from),keys.get(to)]]},()=>svg.prepend(line));
+      }
       function select(el){
         selected?.removeAttribute('data-pcv-selected');selected=el;selected.setAttribute('data-pcv-selected','');editors=[];controls.replaceChildren();
         const type=el.localName;
         const node=el.closest('g.node');
+        if(connections.has(node)){
+          controls.append(button(t('editor.vector.connect'),()=>{
+            editors.forEach(fn=>fn());connectFrom=node;status.textContent=t('editor.vector.chooseTarget');
+          }));
+        }
         const parent=el!==node&&eligible(node)?node:el.parentElement?.closest('g');
         if(parent&&eligible(parent)&&parent!==el)controls.append(button(t('editor.vector.parent'),()=>select(parent)));
         const field=(label,value,apply,number=false)=>{
@@ -541,6 +648,11 @@
         if(!eligible(el))el=nearbyStroke(e);
         if(!el)return;
         const node=el.closest('g.node');
+        if(connectFrom){
+          if(!connections.has(node))return;
+          const ok=linkNodes(connectFrom,node);select(node);if(!ok)status.textContent=t('editor.vector.linkFailed');
+          e.preventDefault();return;
+        }
         const move=eligible(node)&&(!isLabel(el)||e.altKey)?node:e.altKey&&eligible(el.parentElement)?el.parentElement:el;
         select(move);
         const matrix=move.parentElement?.getScreenCTM?.()||svg.getScreenCTM();
@@ -558,6 +670,7 @@
         dragChange(d.el,dx,dy);select(d.el);
       });
       svg.addEventListener('pointercancel',()=>{drag=null;});
+      if(connections.size)bar.insertBefore(button(t('editor.vector.addNode'),addNode),close);
       save.onclick=()=>{
         editors.forEach(fn=>fn());if(!dirty)return;
         if(!svg.style.getPropertyValue('background-color')||svg.style.backgroundColor==='rgba(0, 0, 0, 0)')svg.style.backgroundColor=current.theme==='dark'?'#171a21':'#ffffff';
@@ -574,10 +687,7 @@
             svg.setAttribute('viewBox',[left,top,w,h].join(' '));svg.setAttribute('width',Math.ceil(w));svg.setAttribute('height',Math.ceil(h));
           }
         }
-        if(connections.size&&savedTopology){
-          const nodes=[...connections.keys()];
-          savedTopology={...savedTopology,nodes:savedTopology.nodes.map(([key,label],i)=>[key,nodes[i].querySelector('.label')?.textContent||label])};
-        }
+        savedTopology=snapshotTopology();
         selected?.removeAttribute('data-pcv-selected');
         const image=D.svgImage(svg);
         if(!image){status.textContent=t('editor.vector.tooLarge');return;}
@@ -654,7 +764,23 @@
       if(event.source!==$('frame').contentWindow)return;
       const data=event.data;if(!data)return;
       if(data.type==='chat-export:preview-host-ready'){previewHostReady=true;if(pendingHtml){$('frame').contentWindow?.postMessage({type:'chat-export:preview-document',html:pendingHtml},'*');pendingHtml=null;}return;}
-      if(data.type==='chat-export:preview-ready'){previewReady=true;const key=pendingPreviewFocusId||activeId,blockId=pendingPreviewBlockId;pendingPreviewFocusId=null;pendingPreviewBlockId=null;applyPreviewTheme(current.theme,true);if(key)sendPreviewFocus(key,true,blockId,true);return;}
+      if(data.type==='chat-export:viewport-restored'){awaitingViewport=false;return;}
+      if(data.type==='chat-export:viewport-captured'){
+        if(viewportRequest?.ticket===data.ticket)viewportRequest.finish(data.view||null);
+        return;
+      }
+      if(data.type==='chat-export:preview-ready'){
+        previewReady=true;
+        const key=pendingPreviewFocusId||activeId,blockId=pendingPreviewBlockId,view=pendingViewport;
+        pendingPreviewFocusId=null;pendingPreviewBlockId=null;pendingViewport=null;applyPreviewTheme(current.theme,true);
+        awaitingViewport=!!view;
+        if(view){lastViewport=view;$('frame').contentWindow?.postMessage({type:'chat-export:restore-viewport',view},'*');}
+        else{
+          if(key)sendPreviewFocus(key,true,blockId,true);
+          if(previewUrl)$('frame').contentWindow?.postMessage({type:'chat-export:activate-document'},'*');
+        }
+        return;
+      }
       if(!previewReady)return;
       if(data.type==='chat-export:editing-session'){
         previewEditing=data.active===true;
@@ -681,7 +807,7 @@
       if(data.type==='chat-export:dil-block-layout'){
         const item=byMessage(data.id),block=blocks(data.id).find(x=>x.id===data.blockId);
         if(!item?.dil||block?.kind!=='card'||!Array.isArray(data.edits))return;
-        const edits=data.edits.slice(0,24).filter(e=>['set-block-layout','edit-card-sibling','edit-svg-element'].includes(e?.type)&&Array.isArray(e.path)&&e.path.length<48&&e.path.every(v=>Number.isInteger(v)&&v>=0)&&typeof e.expectedType==='string'&&e.expectedType.length<=120).flatMap(e=>{
+        const edits=data.edits.slice(0,512).filter(e=>['set-block-layout','edit-card-sibling','edit-svg-element'].includes(e?.type)&&Array.isArray(e.path)&&e.path.length<48&&e.path.every(v=>Number.isInteger(v)&&v>=0)&&typeof e.expectedType==='string'&&e.expectedType.length<=120).flatMap(e=>{
           const op={type:e.type,path:e.path,expectedType:e.expectedType};
           if(e.type==='edit-svg-element'){
             if(!['text','tspan','line','path','polyline','polygon','g','rect','circle','ellipse'].includes(e.expectedType))return [];
@@ -810,7 +936,8 @@
         }
         return;
       }
-      if(data.type!=='chat-export:preview-focus'||previewOwnsFocus()||editorHasFocus())return;
+      if(data.type==='chat-export:preview-focus'&&!awaitingViewport&&data.view)lastViewport=data.view;
+      if(data.type!=='chat-export:preview-focus'||awaitingViewport||previewOwnsFocus()||editorHasFocus())return;
       const sameBlock=previewFocusId===data.id&&previewBlockId===data.blockId;previewFocusId=data.id;previewBlockId=data.blockId||null;previewOffset=Number.isFinite(data.offset)?data.offset:0;
       if(activeId!==data.id)setActiveMessage(data.id,{scrollList:true,focusPreview:false});
       if(data.blockId&&!sameBlock)scrollEditorBlock(data.blockId);
@@ -944,7 +1071,19 @@
         card.append(head,body);list.append(card);
       }
     }
-    function render(){renderMeta();renderMessages();renderBlocks();}
+    function render(){
+      const pane=$('blocks'),top=pane.getBoundingClientRect().top,scroll=pane.scrollTop;
+      const anchors=[...pane.querySelectorAll('.block[data-block-id]')].map(el=>({id:el.dataset.blockId,rect:el.getBoundingClientRect()}))
+        .filter(({rect})=>rect.height&&rect.bottom>top&&rect.top<top+pane.clientHeight).slice(0,6);
+      renderMeta();renderMessages();renderBlocks();
+      const next=new Map([...pane.querySelectorAll('.block[data-block-id]')].map(el=>[el.dataset.blockId,el]));
+      const kept=anchors.find(({id})=>next.has(id));
+      if(pane.clientHeight&&scroll>0){
+        blockProgrammatic=true;clearTimeout(blockScrollTimer);
+        pane.scrollTop=kept?pane.scrollTop+next.get(kept.id).getBoundingClientRect().top-kept.rect.top:scroll;
+        blockScrollTimer=setTimeout(()=>{blockProgrammatic=false;},180);
+      }
+    }
     function highlightEditorBlock(blockId){
       for(const article of $('blocks').querySelectorAll('.block[data-block-id]'))article.classList.toggle('sync-active',article.dataset.blockId===blockId);
     }
@@ -1049,8 +1188,18 @@
       if(!activeId)return;
       const fence=String.fromCharCode(96).repeat(3);
       const raw=kind==='code'?fence+'text\n\n'+fence:kind==='table'?'| Column 1 | Column 2 |\n| --- | --- |\n| Value | Value |':kind==='image'?'![](https://)':'New text';
-      commit(()=>activeBlocks().push({id:id(),kind,raw}));
-      $('blocks').querySelector('textarea:last-of-type')?.focus();
+      const blockId=id();
+      commit(()=>activeBlocks().push({id:blockId,kind,raw}));
+      const field=$('blocks').querySelector('textarea[data-block-id='+JSON.stringify(blockId)+']');
+      if(field){
+        // Focus the new field only, not the first textarea in the message.
+        // Opening it should not send the preview back to the old block.
+        blockProgrammatic=true;clearTimeout(blockScrollTimer);
+        field.focus({preventScroll:true});
+        const pane=$('blocks'),r=field.getBoundingClientRect(),bounds=pane.getBoundingClientRect();
+        if(r.bottom>bounds.bottom)pane.scrollTop+=r.bottom-bounds.bottom+8;
+        blockScrollTimer=setTimeout(()=>{blockProgrammatic=false;},180);
+      }
     }
     function restoreMessage(){
       if(!activeId)return;
@@ -1065,12 +1214,16 @@
     }
     function undo(){
       flushTyping();if(!undoStack.length)return;
-      redoStack.push(snapshot(current));applySnapshot(current,undoStack.pop());
+      const before=undoStack.pop();
+      if(before.themeOnly){redoStack.push({themeOnly:true,theme:current.theme});current.theme=before.theme;renderMeta();scheduleSave();return;}
+      redoStack.push(snapshot(current));applySnapshot(current,before);
       activeId=current.order.includes(activeId)?activeId:(current.order[0]||null);changed();
     }
     function redo(){
       flushTyping();if(!redoStack.length)return;
-      undoStack.push(snapshot(current));applySnapshot(current,redoStack.pop());
+      const after=redoStack.pop();
+      if(after.themeOnly){undoStack.push({themeOnly:true,theme:current.theme});current.theme=after.theme;renderMeta();scheduleSave();return;}
+      undoStack.push(snapshot(current));applySnapshot(current,after);
       activeId=current.order.includes(activeId)?activeId:(current.order[0]||null);changed();
     }
     function setBusy(value){
@@ -1100,7 +1253,7 @@
       if(action==='source-toggle'){const article=target.closest('.block');const details=article?.querySelector('.source-details');if(details)details.open=!details.open;return;}
       if(action==='toggle-editor'){
         const open=body.classList.toggle('editing-open');target.setAttribute('aria-expanded',String(open));
-        if(open&&pendingEditorBlockId){const blockId=pendingEditorBlockId;scrollEditorBlock(blockId);sendPreviewFocus(activeId,true,blockId);}
+        if(open&&pendingEditorBlockId)scrollEditorBlock(pendingEditorBlockId);
         if(open&&pendingImage?.id===activeId){
           const block=blocks(activeId).find(item=>item.id===pendingImage.blockId);
           if(block)openImageEditor(block,pendingImage.index);
@@ -1108,7 +1261,7 @@
         }
         return;
       }
-      if(action==='theme-light'||action==='theme-dark'){const theme=action==='theme-dark'?'dark':'light';if(current.theme!==theme){flushTyping();pushHistory(snapshot(current));current.theme=theme;renderMeta();scheduleSave();applyPreviewTheme(theme);schedulePreview();}return;}
+      if(action==='theme-light'||action==='theme-dark'){const theme=action==='theme-dark'?'dark':'light';if(current.theme!==theme){flushTyping();pushHistory({themeOnly:true,theme:current.theme});current.theme=theme;renderMeta();scheduleSave();applyPreviewTheme(theme);}return;}
       if(action==='undo')return undo();
       if(action==='redo')return redo();
       if(action==='restore'||action==='restore-message')return restoreMessage();
@@ -1141,7 +1294,7 @@
     $('blocks').addEventListener('scroll',scheduleBlockSync,{passive:true});
     $('blocks').addEventListener('wheel',onEditorWheel,{passive:false});
     for(const type of ['wheel','touchstart','pointerdown','keydown'])$('blocks').addEventListener(type,()=>{blockProgrammatic=false;clearTimeout(blockScrollTimer);},{passive:true});
-    $('blocks').addEventListener('focusin',event=>{const block=event.target.closest('.block');if(activeId&&block)sendPreviewFocus(activeId,false,block.dataset.blockId);});
+    $('blocks').addEventListener('focusin',event=>{if(blockProgrammatic)return;const block=event.target.closest('.block');if(activeId&&block)sendPreviewFocus(activeId,false,block.dataset.blockId);});
     shadow.addEventListener('input',event=>{
       const target=event.target.closest('textarea[data-block-id],textarea[data-dil-source],textarea[data-appblock-source],input[data-appblock-title]');if(!target)return;
       const block=target.dataset.blockId?activeBlocks().find(item=>item.id===target.dataset.blockId):null;
@@ -1167,7 +1320,7 @@
     }).catch(()=>{});
     function close(){
       if(closed)return;
-      closeGraph();flushTyping();++previewGeneration;clearTimeout(saveTimer);clearTimeout(previewTimer);clearTimeout(typingTimer);revokeUrls();
+      closeGraph();flushTyping();viewportRequest?.finish(null);++previewGeneration;clearTimeout(saveTimer);clearTimeout(previewTimer);clearTimeout(typingTimer);revokeUrls();
       releaseRailScroll();clearTimeout(blockScrollTimer);
       if(listSyncFrame){win.cancelAnimationFrame?.(listSyncFrame);clearTimeout(listSyncFrame);}if(blockSyncFrame){win.cancelAnimationFrame?.(blockSyncFrame);clearTimeout(blockSyncFrame);}
       win.removeEventListener?.('message',previewMessage);

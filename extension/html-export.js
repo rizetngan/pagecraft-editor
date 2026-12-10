@@ -217,6 +217,10 @@
       const d = e.data || {};
       if(data.editorPreview&&e.source===window.parent&&d.type==='chat-export:set-theme'){
         const theme=d.theme==='dark'?'dark':'light';data.theme=theme;document.documentElement.dataset.theme=theme;
+        for(const image of document.querySelectorAll('.pc-diagram img[data-pc-dark]')){
+          const url=theme==='dark'?image.dataset.pcDark:image.dataset.pcLight;
+          if(url&&image.getAttribute('src')!==url)image.src=url;
+        }
         for(const f of frames)f.frame.contentWindow?.postMessage({type:'dil:theme',theme},'*');
         document.querySelectorAll('iframe.ab-frame').forEach(frame=>frame.contentWindow?.postMessage({type:'ab:theme',theme},'*'));
         return;
@@ -368,10 +372,50 @@
     }
     const serialize=el=>Array.from(el.childNodes).map(block).filter(Boolean).join("\n\n").trim();
     function visibleBlock(target){const candidates=Array.from(target.querySelectorAll('[data-editor-block-id]')).filter(node=>{const r=node.getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight;});if(!candidates.length)return null;const hit=candidates.find(node=>{const r=node.getBoundingClientRect();return r.top<=anchor&&r.bottom>anchor;})||candidates.sort((a,b)=>Math.abs(a.getBoundingClientRect().top-anchor)-Math.abs(b.getBoundingClientRect().top-anchor))[0];return hit?.dataset.editorBlockId||null;}
+    function capture(){
+      const inside=[];
+      for(const unit of nodes()){
+        const r=unit.getBoundingClientRect();if(r.bottom<0||r.top>window.innerHeight)continue;
+        for(const el of unit.querySelectorAll('[data-editor-block-id]')){
+          const box=el.getBoundingClientRect();
+          if(box.bottom>0&&box.top<window.innerHeight)inside.push({id:unit.dataset.messageId,block:el.dataset.editorBlockId,top:box.top});
+        }
+        inside.push({id:unit.dataset.messageId,block:null,top:r.top});
+      }
+      inside.sort((a,b)=>(a.block?0:1)-(b.block?0:1)||Math.abs(a.top-anchor)-Math.abs(b.top-anchor));
+      return {y:window.scrollY,anchors:inside.slice(0,12)};
+    }
+    let stopRestore=null;
+    function restoreView(view){
+      stopRestore?.();window.scrollTo({top:Number(view?.y)||0,behavior:"instant"});
+      const byId=new Map(nodes().map(n=>[n.dataset.messageId,n]));let retained=null,top=0;
+      for(const record of Array.isArray(view?.anchors)?view.anchors.slice(0,12):[]){
+        if(!record||typeof record.id!=="string"||!Number.isFinite(record.top))continue;
+        const unit=byId.get(record.id);if(!unit)continue;
+        const el=typeof record.block==="string"?unit.querySelector('[data-editor-block-id="'+CSS.escape(record.block)+'"]'):unit;
+        if(el){retained=el;top=record.top;break;}
+      }
+      const place=()=>{
+        if(retained?.isConnected){
+          const d=retained.getBoundingClientRect().top-top;
+          if(Math.abs(d)>1)window.scrollBy({top:d,behavior:"instant"});
+        }
+        focusedY=window.scrollY;
+      };
+      place();
+      if(!retained||typeof ResizeObserver!=="function")return;
+      const page=document.querySelector('.page');if(!page)return;
+      const observer=new ResizeObserver(place);
+      const events=['wheel','pointerdown','keydown','touchstart'];
+      function stop(){observer.disconnect();clearTimeout(timer);events.forEach(k=>window.removeEventListener(k,stop,true));if(stopRestore===stop)stopRestore=null;}
+      const timer=setTimeout(stop,700);
+      stopRestore=stop;events.forEach(k=>window.addEventListener(k,stop,{capture:true,passive:true,once:true}));observer.observe(page);
+    }
     function report(id){const target=nodes().find(node=>node.dataset.messageId===id);if(!target)return;const offset=-target.getBoundingClientRect().top,blockId=visibleBlock(target);if(id===lastId&&blockId===lastBlockId&&lastOffset!==null&&Math.abs(offset-lastOffset)<1)return;lastId=id;lastBlockId=blockId;lastOffset=offset;parentWindow.postMessage({type:"chat-export:preview-focus",id,offset,blockId},"*");}
     function visible(){const all=nodes();if(!all.length)return null;const scroll=document.scrollingElement;if(scroll&&scroll.scrollTop>0&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<=2)return all[all.length-1].dataset.messageId;for(const el of all){const r=el.getBoundingClientRect();if(r.top<=anchor&&r.bottom>anchor)return el.dataset.messageId;}for(const el of all)if(el.getBoundingClientRect().bottom>anchor)return el.dataset.messageId;return all[all.length-1].dataset.messageId;}
     function sync(){if(queued||document.activeElement?.matches(editSelector)||!window.getSelection()?.isCollapsed)return;queued=true;raf(()=>{queued=false;if(document.activeElement?.matches(editSelector)||!window.getSelection()?.isCollapsed||focusedY!==null&&Math.abs(window.scrollY-focusedY)<1)return;focusedY=null;report(visible());});}
     function focus(id,offset=0,blockId=null){
+      stopRestore?.();
       const messages=nodes(),target=messages.find(node=>node.dataset.messageId===id);if(!target)return;
       lastId=id;lastBlockId=blockId||null;
       const block=blockId?target.querySelector('[data-editor-block-id="'+CSS.escape(blockId)+'"]'):null;
@@ -496,6 +540,11 @@
     }
     window.addEventListener("message",event=>{
       if(event.source!==parentWindow)return;const d=event.data;
+      if(d?.type==="chat-export:capture-viewport")parentWindow.postMessage({type:"chat-export:viewport-captured",ticket:d.ticket,view:capture()},"*");
+      if(d?.type==="chat-export:restore-viewport"){
+        restoreView(d.view);
+        parentWindow.postMessage({type:"chat-export:viewport-restored"},"*");
+      }
       if(d?.type==="chat-export:focus-message"&&typeof d.id==="string")focus(d.id,d.offset,d.blockId||null);
       if(d?.type==="chat-export:remove-ui-block"&&typeof d.id==="string"&&typeof d.blockId==="string")removeUiBlock(d.id,d.blockId);
     });
@@ -693,16 +742,24 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
       if (ctx.diagrams.length && (root.PageCraftDiagram||root.PageCraftGraph)) {
         const M=root.PageCraftGraph;
         const graphs=ctx.diagrams.map(({source,chart})=>M&&(M.clean(chart?.diagram)||M.parse(source)));
-        const pictures=await Promise.all(ctx.diagrams.map(async ({source,chart},i)=>{
-          if(root.PageCraftDiagram?.presentationImage)return root.PageCraftDiagram.presentationImage({source,model:chart?.diagram,native:chart?.nativeDiagram??(!chart?.diagramBound?item.nativeDiagrams:null),vector:chart?.vector},input.theme);
-          return M?.image(M.clean(chart?.diagram),input.theme)||await root.PageCraftDiagram?.render?.(source,input.theme).catch(()=>null)||M?.image(graphs[i],input.theme);
-        }));
+        const picture=async ({source,chart},i,mode)=>{
+          if(root.PageCraftDiagram?.presentationImage)return root.PageCraftDiagram.presentationImage({source,model:chart?.diagram,native:chart?.nativeDiagram??(!chart?.diagramBound?item.nativeDiagrams:null),vector:chart?.vector},mode);
+          return M?.image(M.clean(chart?.diagram),mode)||await root.PageCraftDiagram?.render?.(source,mode).catch(()=>null)||M?.image(graphs[i],mode);
+        };
+        const pictures=await Promise.all(ctx.diagrams.map((diagram,i)=>picture(diagram,i,theme)));
+        const alternative=theme==='dark'?'light':'dark';
+        const other=input.editorPreview?await Promise.all(ctx.diagrams.map((diagram,i)=>pictures[i]?picture(diagram,i,alternative):null)):[];
         html = html.replace(new RegExp(`<div class="codeblock" data-pc-diagram="${nonce}-(\\d+)">([\\s\\S]*?)</pre></div>`, 'g'), (all, index, code) => {
           const id=ctx.diagrams[index]?.chart?.id;
           const editUi=input.editorPreview&&id&&graphs[index]&&!ctx.diagrams[index]?.chart?.vector?'<button class="pc-diagram-edit" contenteditable="false" data-pc-edit-diagram="'+escapeHtml(id)+'">'+escapeHtml(t('editor.graphEdit'))+'</button>':'';
           const svgLabel=escapeHtml(t('editor.vector.edit'));
           const vectorUi=input.editorPreview&&id&&root.PageCraftDiagram?.vectorFor&&!ctx.diagrams[index]?.chart?.diagram?'<button type="button" class="pc-diagram-edit" contenteditable="false" data-pc-edit-vector="'+escapeHtml(id)+'">'+svgLabel+'</button>':'';
-          return pictures[index] ? `<div class="pc-diagram"><figure contenteditable="false">${R.diagramViewport(pictures[index])}${editUi}${vectorUi}</figure><details><summary>Mermaid · ${escapeHtml(t('html.code'))}</summary><div class="codeblock">${code}</pre></div></details></div>` : all;
+          let viewport=pictures[index]?R.diagramViewport(pictures[index]):'';
+          if(viewport&&other[index]&&other[index]!==pictures[index]){
+            const light=theme==='light'?pictures[index]:other[index],dark=theme==='dark'?pictures[index]:other[index];
+            viewport=viewport.replace('<img ','<img data-pc-light="'+escapeHtml(light)+'" data-pc-dark="'+escapeHtml(dark)+'" ');
+          }
+          return pictures[index] ? `<div class="pc-diagram"><figure contenteditable="false">${viewport}${editUi}${vectorUi}</figure><details><summary>Mermaid · ${escapeHtml(t('html.code'))}</summary><div class="codeblock">${code}</pre></div></details></div>` : all;
         });
       }
       turn.parts.push(`<div class="md" data-message-id="${escapeHtml(item.id)}">${html}</div>`);

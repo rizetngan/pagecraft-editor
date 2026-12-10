@@ -755,4 +755,9 @@
   'editor.vector.tooLarge': "Изменённая схема превышает допустимый размер и не сохранена.",
   'editor.vector.mdConfirm': "Отдельный файл Markdown сохраняет только код Mermaid. Чтобы сохранить изменения схемы, отмените экспорт и выберите ZIP с ресурсами, HTML или PDF. Продолжить экспорт Markdown?",
   'editor.vector.asset': "Изменённая схема",
+  'editor.vector.addNode': "Добавить узел",
+  'editor.vector.newNode': "Новый узел",
+  'editor.vector.connect': "Соединить от этого узла",
+  'editor.vector.chooseTarget': "Выберите другой узел для соединения.",
+  'editor.vector.linkFailed': "Раздвиньте узлы и повторите попытку.",
 };

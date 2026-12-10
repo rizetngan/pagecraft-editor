@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.0 · Stable preview and batch editing
+
+- Keep the reading position through edits, undo and redo; switch themes without remounting the preview. Deliberate message navigation still scrolls.
+- Separate the block formatting handle from the text caret and Chinese IME. Align several selected text blocks in one action.
+- Keep each successfully rendered ZIP card image when another retry fails, without reusing outdated content or the wrong palette.
+- Center standalone arrows by default, while keeping manual alignment and inline arrows.
+- Add and connect nodes in locally edited vector flowcharts when their existing topology is verified. Preserve the original diagram and unrelated paths.
+
 ## 1.10.1 · Restore true split view
 
 - Resize ChatGPT’s viewport-sized application shell in split mode so the original transcript and composer stay entirely on the left.

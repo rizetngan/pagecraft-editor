@@ -755,4 +755,9 @@
   'editor.vector.tooLarge': "Das bearbeitete Diagramm überschreitet die maximale Größe und wurde nicht gespeichert.",
   'editor.vector.mdConfirm': "Eine einzelne Markdown-Datei erhält nur den Mermaid-Quelltext. Um visuelle Änderungen zu behalten, brich ab und wähle Ressourcen-ZIP, HTML oder PDF. Mit Markdown fortfahren?",
   'editor.vector.asset': "Bearbeitetes Diagramm",
+  'editor.vector.addNode': "Knoten hinzufügen",
+  'editor.vector.newNode': "Neuer Knoten",
+  'editor.vector.connect': "Von diesem Knoten verbinden",
+  'editor.vector.chooseTarget': "Wähle einen anderen Knoten zum Verbinden.",
+  'editor.vector.linkFailed': "Schiebe die Knoten auseinander und versuche es erneut.",
 };

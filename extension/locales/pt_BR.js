@@ -755,4 +755,9 @@
   'editor.vector.tooLarge': "O diagrama editado excede o tamanho permitido e não foi salvo.",
   'editor.vector.mdConfirm': "O Markdown avulso mantém apenas o código Mermaid. Para manter as alterações visuais, cancele e escolha ZIP de recursos, HTML ou PDF. Continuar com Markdown?",
   'editor.vector.asset': "Diagrama editado",
+  'editor.vector.addNode': "Adicionar nó",
+  'editor.vector.newNode': "Novo nó",
+  'editor.vector.connect': "Conectar a partir deste nó",
+  'editor.vector.chooseTarget': "Selecione outro nó para conectar.",
+  'editor.vector.linkFailed': "Separe os nós e tente novamente.",
 };

@@ -197,3 +197,48 @@ test('a quiz listed with its options but not its explanation gets the answer lin
   assert.equal(render.toMarkdown(r.tree),'400 W 运行 2 小时产生多少电能？\n\n答案：0.8 kWh。0.4 × 2 = 0.8 kWh。');
   assert.equal(render.rescued({...failing,fallbackMarkdown:['### 1. 400 W 运行 2 小时产生多少电能？','- A. 8.0 kWh','- B. 0.8 kWh','正确答案: B','解析: 0.4 × 2 = 0.8 kWh。','![光伏板](https://images.openai.com/one)'].join('\n')}),null);
 });
+
+const exportCardChat=()=>chat({code:'DIL.render(__dil.jsx(__dil.Fragment,null,__dil.jsx("card",null,__dil.jsx("text",null,"投资概览")),__dil.jsx("text",null,"分隔正文"),__dil.jsx("card",null,__dil.jsx("text",null,"季度结果"))))',constants:{}});
+const shot=(d,{presentation,ready=[1,2],error='画图中断'}={})=>{
+  let i=0;return {presentation,variants:[],segments:render.segments(render.evaluate(d,exec)).map(s=>s.kind!=='card'?s:
+    ready.includes(++i)?{...s,png:new Uint8Array([137,80,78,71,i]).buffer,width:600,height:400}:{...s,error})};
+};
+const zipCards=r=>[...r.files.keys()].filter(x=>x.startsWith('assets/card-'));
+test('editor ZIP retains compatible older PNGs if the same-theme redraw only draws the other card',async()=>{
+  const views=[];
+  const r=await runExport(exportCardChat(),{setup(w){w.ChatExportDilSnapshot=async(d,v)=>{
+    views.push(v);
+    return views.length===1?shot(d,{presentation:{...v,revision:1},ready:[1]}):shot(d,{presentation:v,ready:[2]});
+  };}});
+  assert.equal(views.length,2);assert.equal(views[1].theme,'light');
+  assert.deepEqual(zipCards(r),['assets/card-b-1.png','assets/card-b-2.png']);
+  assert.match(r.md,/card-b-1\.png\)\n\n> \[!note\]- 卡片文字\n> 投资概览/);
+  assert.match(r.md,/card-b-2\.png\)\n\n> \[!note\]- 卡片文字\n> 季度结果/);
+  assert.deepEqual(r.manifest.cards.map(c=>c.layout),['png','png']);
+  assert.deepEqual(r.warnings,[]);
+});
+test('editor ZIP never falls back to a light PNG for an unsuccessful dark card',async()=>{
+  const views=[];
+  const r=await runExport(exportCardChat(),{beforeEditorExport(d){d.theme='dark';},setup(w){w.ChatExportDilSnapshot=async(d,v)=>{
+    views.push(v);return shot(d,{presentation:v,ready:v.theme==='dark'?[2]:[1,2]});
+  };}});
+  assert.deepEqual(views.map(v=>v.theme),['light','dark']);
+  assert.deepEqual(zipCards(r),['assets/card-b-1.png']);
+  assert.match(r.md,/\n投资概览\n/);
+  assert.match(r.md,/card-b-1\.png\)\n\n> \[!note\]- 卡片文字\n> 季度结果/);
+  assert.deepEqual(r.manifest.cards.map(c=>c.layout),['text','png']);
+  assert.ok(r.warnings.some(w=>/画图中断/.test(w)));
+});
+test('same-theme edited ZIP retains the unchanged card but never attaches an old bitmap to changed text',async()=>{
+  const views=[];
+  const r=await runExport(exportCardChat(),{beforeEditorExport(d){
+    const m=d.items.find(m=>m.id==='b');m.dil.code=m.dil.code.replace('投资概览','调整后的投资概览');m.editorUiDirty=true;m.dilEdited=true;
+  },setup(w){w.ChatExportDilSnapshot=async(d,v)=>{
+    views.push(v);return shot(d,{presentation:v,ready:views.length===1?[1,2]:[]});
+  };}});
+  assert.ok(views.length>=2&&views.every(v=>v.theme==='light'));assert.deepEqual(zipCards(r),['assets/card-b-1.png']);
+  assert.match(r.md,/\n调整后的投资概览\n/);
+  assert.match(r.md,/card-b-1\.png\)\n\n> \[!note\]- 卡片文字\n> 季度结果/);
+  assert.deepEqual(r.manifest.cards.map(c=>c.layout),['text','png']);
+  assert.ok(r.warnings.some(w=>/画图中断/.test(w)));
+});
