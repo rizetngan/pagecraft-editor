@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.0 · Per-diagram vector editing
+
+- Bind preview, edited HTML and print to each diagram’s own block. Identical Mermaid fences no longer share export edits. If the original lacks an unambiguous match, retain the source and render a separate copy.
+- Edit supported labels, groups, curves, line endpoints and polygon vertices without replacing the original drawing. Verified flowchart nodes can move with their connected paths while other curves remain unchanged.
+- Save editable copies independently, undo moves, and include edited SVG in resource ZIP and Obsidian. Warn before exporting standalone Markdown with visual-only edits.
+- No new permissions or remote converters; no changes to local HTML editing. Complex diagrams without a verified connection map offer safe local edits only.
+
 ## 1.9.1 · Editable arrows and vector labels
 
 - Edit and align standalone text arrows, including when the card supplies an unwrapped arrow character.

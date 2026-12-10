@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.9.1';
+  const version='1.10.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -855,6 +855,8 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     const htmlItems=compose(draft),assets=[...(draft.assets||[])],warnings=[...(draft.warnings||[])],cards=[],items=[];
     await refreshEditedUi(htmlItems,assets,true,staticCards&&dilRender?.presentationOf?dilRender.presentationOf({theme:draft.theme,width:pdf?688:700}):null);
     const baseById=new Map(htmlItems.map(item=>[item.id,item]));
+    const diagramPrefix='pc-'+crypto.randomUUID()+'-', diagramRecords=[];
+    let diagramIndex=0;
     for(const item of htmlItems){
       const base=baseById.get(item.id)||item,blocks=draft.blocksByMessage?.[item.id]||[];
       const retained=base.segments||[],editorBlockById=new Map((base.editorBlocks||[]).map(block=>[block.id,block]));
@@ -870,7 +872,23 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
         }else if(block.kind==='appblock'){
           if(block.token)parts.push(block.token);
         }else if(String(block.raw||'').trim()){
-          parts.push(globalThis.ChatExportEditor?.composeBlockRaw?.(block)||block.raw);
+          const raw=globalThis.ChatExportEditor?.composeBlockRaw?.(block)||block.raw;
+          const record=editorBlockById.get(block.id);
+          const marked=(pdf||html)&&item.role!=='user'&&globalThis.PageCraftGraph?.sourceOf(raw)!=null;
+          const key=marked?diagramPrefix+(++diagramIndex):null;
+          const transport=key&&record?(globalThis.PageCraftDiagram?.markFence(raw,key)??raw):raw;
+          if(transport!==raw){
+            record.transportKey=key;
+            diagramRecords.push({...record,raw,native:record.nativeDiagram??(!record.diagramBound?item.nativeDiagrams:null)});
+          }
+          parts.push(transport);
+          const vector=globalThis.PageCraftDiagram?.vectorImage(record?.vector,globalThis.PageCraftGraph?.sourceOf(raw));
+          if(vector&&(mode==='zip'||mode==='obsidian')){
+            const path='assets/pagecraft-diagram-'+String(block.id).replace(/[^\w-]/g,'_')+'.svg';
+            const diagram=new Blob([decodeURIComponent(vector.slice(vector.indexOf(',')+1))],{type:'image/svg+xml'});
+            assets.push({path,blob:diagram,messageId:item.id,kind:'edited-diagram'});
+            parts.push('!['+t('editor.vector.asset')+']('+path+')');
+          }
           if(!html)for(const edit of block.imageEdits||[])if(edit.caption?.trim())parts.push('*'+edit.caption.trim().replace(/\\*/g,'\\\\*')+'*');
         }
       }
@@ -925,7 +943,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       roles:{user:Settings.role(v,'user'),assistant:Settings.role(v,'assistant')},
       created:draft.created??state.raw?.create_time??state.messages[0]?.createTime,exportHeader:draft.exportHeader
     });
-    return {md,assets:keptAssets,warnings:warningsOut,messages:messageIds,cards,items,imageEdits,learningResult:linkResult,exportHeader:draft.exportHeader,theme:draft.theme==='dark'?'dark':'light'};
+    return {md,assets:keptAssets,warnings:warningsOut,messages:messageIds,cards,items,imageEdits,diagramRecords,learningResult:linkResult,exportHeader:draft.exportHeader,theme:draft.theme==='dark'?'dark':'light'};
   }
   async function htmlBlob(result){const form=cfg().htmlForm,exporter=globalThis.ChatExportHtml;
     if(!exporter)throw Error(t('err.htmlModule'));
@@ -986,7 +1004,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     run('pdf',async result=>{if(!result){close();return;}await ready;
       pdfName=Settings.fileBase(cfg(),{title:state.title});pageTitle=document.title;document.title=pdfName;
       tab.postMessage({type:'pdf:document',locale:I18n.locale,md:result.md,documentTitle:pdfName,version,source:state.url,exportedAt:new Date().toISOString(),warnings:result.warnings,theme:result.theme,exportHeader:result.exportHeader,imageEdits:result.imageEdits,
-        diagrams:result.items?.filter(item=>item.role!=='user').flatMap(item=>(item.editorBlocks||[]).filter(block=>globalThis.PageCraftGraph?.sourceOf(block.raw)!=null).map(({raw,diagram})=>({raw,diagram,native:item.nativeDiagrams}))),
+        diagrams:result.diagramRecords||[],
         assets:result.assets.filter(a=>/\.(?:png|jpe?g|gif|webp|svg)$/i.test(a.path)).map(({path,blob,width,height,kind})=>({path,blob,width,height,kind}))},origin);},draft);}
   // 保存到 Obsidian: the files of the ZIP go to a relay tab (obsidian.html), which writes them into
   // the 笔记文件夹 the user chose once. The tab connects back to this one by job id and receives them in

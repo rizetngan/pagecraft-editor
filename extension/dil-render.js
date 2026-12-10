@@ -148,10 +148,11 @@
     return css.join(';');
   }
   const svgLabel=node=>['text','tspan'].includes(node?.type)&&Array.isArray(node.children)&&node.children.length>0&&node.children.every(x=>typeof x==='string'||typeof x==='number');
-  const svgArrow=node=>['line','path','polyline','polygon'].includes(node?.type)&&Object.entries(node.props||{}).some(([k,v])=>/^marker(?:Start|End|-start|-end)$/.test(k)&&typeof v==='string'&&/^url\(#[\w:.-]+\)$/.test(v));
+  const svgElement=node=>svgLabel(node)||['g','line','path','polyline','polygon','rect','circle','ellipse'].includes(node?.type);
   function svgEditValues(edit){
     const out={};
     for(const key of ['x','y'])if(Number.isFinite(edit?.[key]))out[key]=Math.round(Math.min(12000,Math.max(-12000,edit[key]))*100)/100;
+    for(const key of ['x1','y1','x2','y2'])if(Number.isFinite(edit?.[key])&&Math.abs(edit[key])<=12000)out[key]=edit[key];
     if(typeof edit?.text==='string')out.text=edit.text.slice(0,500);
     return out;
   }
@@ -188,7 +189,7 @@
         target.props={...(target.props||{})};
         if(op.diagram&&typeof op.source==='string')target.props.pagecraftDiagram={model:op.diagram,source:op.source,key:op.graphKey||JSON.stringify(op.path)};
         else delete target.props.pagecraftDiagram;
-      } else if(op.type==='edit-svg-element'&&target?.type===op.expectedType&&(svgLabel(target)||svgArrow(target))){
+      } else if(op.type==='edit-svg-element'&&target?.type===op.expectedType&&svgElement(target)){
         const edit=svgEditValues(op.edit);
         target.props={...(target.props||{}),pagecraftSvg:op.reset?null:{...target.props?.pagecraftSvg,...edit}};
       } else if(op.type==='set-arrow-text'||op.type==='set-arrow-align'){
@@ -1095,10 +1096,13 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
       const p = node.props || {}, interactive=!!ctx.interactive||['button','pressable','checkbox','radio-group','radio','slider','segmented-control','select','input','textarea','date-picker','form'].includes(node.type)||!!(p.__on&&Object.keys(p.__on).length), kids = (c = ctx) => walk(node.children,{...c,path,interactive}), inline = () => walk(node.children,{...ctx,path,inline:true,interactive});
       if (ctx.svg) {
         if (!SVG_TAGS.has(node.type)) return kids();
-        const keepHidden=ctx.svgDefinition||['defs','marker','linearGradient','radialGradient','clipPath','pattern'].includes(node.type);
-        const label=!keepHidden&&svgLabel(node),arrow=!keepHidden&&svgArrow(node),editable=!interactive&&(label||arrow),edit=editable?svgEditValues(p.pagecraftSvg):{};
+        const keepHidden=ctx.svgDefinition||['defs','marker','linearGradient','radialGradient','clipPath','pattern','mask','filter'].includes(node.type)||Object.entries(p).some(([k,v])=>/^(clipPath|clip-path|mask|filter)$/.test(k)&&/url\(/i.test(String(v)));
+        const label=!keepHidden&&svgLabel(node),editable=!interactive&&!keepHidden&&svgElement(node),edit=editable?svgEditValues(p.pagecraftSvg):{};
         const moved=edit.x||edit.y;
         let attrs=p;
+        if(node.type==='line')for(const key of ['x1','y1','x2','y2'])if(Number.isFinite(edit[key])){
+          if(attrs===p)attrs={...p};attrs[key]=edit[key];
+        }
         if(moved&&node.type==='tspan'){
           attrs={...p};
           for(const key of ['x','y']){
@@ -1112,7 +1116,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
               attrs[relative]=values.join(' ');
             }
           }
-        }else if(moved)attrs={...p,transform:'translate('+(edit.x||0)+' '+(edit.y||0)+')'+(p.transform?' '+p.transform:'')};
+        }else if(moved)attrs={...attrs,transform:'translate('+(edit.x||0)+' '+(edit.y||0)+')'+(p.transform?' '+p.transform:'')};
         const tools=opts.editorPreview&&editable?' data-pc-svg-path="'+escapeHtml(JSON.stringify(path))+'" data-pc-svg-type="'+node.type+'" data-pc-svg-x="'+(edit.x||0)+'" data-pc-svg-y="'+(edit.y||0)+'"'+(label?' data-pc-svg-label="1"':'')+' role="button" tabindex="0"':'';
         const inner=label&&typeof edit.text==='string'?escapeHtml(edit.text):kids({...ctx,svgDefinition:keepHidden});
         return `<${node.type}${svgAttrs(attrs, false, !!live)}${tools}>${inner}</${node.type}>`;
@@ -1826,24 +1830,32 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         field.type='number';field.min='-12000';field.max='12000';field.step='any';field.style.cssText='width:62px;margin:2px 6px 3px 0';field.dataset.axis=key;return [label,field];
       };
       const [labelX,fieldX]=axis('x'),[labelY,fieldY]=axis('y');
+      const endpointKeys=['x1','y1','x2','y2'];
+      const endFields=endpointKeys.map(k=>{const pair=axis(k);pair[0].firstChild.textContent=k.toUpperCase()+' ';return pair;});
       const closeVector=()=>{vector.hidden=true;vectorTarget=null;};
       function writeVector(reset=false){
         if(!vectorTarget||!root.contains(vectorTarget))return closeVector();
         const {pcSvgPath,pcSvgType,pcSvgLabel}=vectorTarget.dataset;
-        const edit=svgEditValues({x:fieldX.valueAsNumber,y:fieldY.valueAsNumber,...(pcSvgLabel?{text:vectorText.value}:{})});
+        const positions=pcSvgType==='line'?Object.fromEntries(endpointKeys.map((k,i)=>[k,endFields[i][1].valueAsNumber])):{};
+        const edit=svgEditValues({x:fieldX.valueAsNumber,y:fieldY.valueAsNumber,...positions,...(pcSvgLabel?{text:vectorText.value}:{})});
         const op={type:'edit-svg-element',path:JSON.parse(pcSvgPath),expectedType:pcSvgType,edit,reset};
         closeVector();(init.dil.visualEdits||=[]).push(op);schedule();send({type:'dil:block-layout',edits:[op]});
       }
       const tools=doc.createElement('div');
       tools.append(makeButton(layoutWords.apply||'Apply',()=>writeVector()),makeButton(layoutWords.reset||'Reset',()=>writeVector(true)),makeButton(layoutWords.close||'Close',closeVector));
-      vector.append(vectorText,labelX,labelY,tools);doc.body.append(vector);
+      vector.append(vectorText,labelX,labelY,...endFields.map(([label])=>label),tools);doc.body.append(vector);
       vector.addEventListener('keydown',e=>{if(e.key==='Escape'){const el=vectorTarget;closeVector();el?.focus();}else if(e.key==='Enter'&&!e.isComposing&&e.target.matches('input')){e.preventDefault();writeVector();}});
       function chooseVector(event){
-        const el=event.target.closest?.('[data-pc-svg-path]');if(!el)return;
+        let el=event.target.closest?.('[data-pc-svg-path]');if(!el)return;
+        if(event.altKey)el=el.parentElement?.closest('g[data-pc-svg-path]')||el;
         event.stopImmediatePropagation();event.preventDefault();hideLayout();
         vectorTarget=el;const isLabel=!!el.dataset.pcSvgLabel;
         vectorText.style.display=isLabel?'block':'none';vectorText.value=isLabel?el.textContent:'';
         fieldX.value=el.dataset.pcSvgX;fieldY.value=el.dataset.pcSvgY;
+        for(const [i,[label,field]] of endFields.entries()){
+          label.hidden=el.localName!=='line';const value=el.getAttribute(endpointKeys[i])||'0';
+          field.value=Number.isFinite(Number(value))?value:'';
+        }
         vector.hidden=false;const r=el.getBoundingClientRect();
         vector.style.left=Math.max(6,Math.min(r.left,win.innerWidth-vector.offsetWidth-6))+'px';
         vector.style.top=Math.max(2,Math.min(r.bottom+4,win.innerHeight-vector.offsetHeight-2))+'px';

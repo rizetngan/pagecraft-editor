@@ -159,8 +159,9 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
         return isExternal(href) ? `<a href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(title)}"` : ''}>${text}</a>` : `<span class="local-link" title="${escapeHtml(href)}">${text}</span>`;
       },
       code({text, lang}) {
-        const label = (lang || '').trim().split(/\s/)[0];
-        return `<div class="code"${(root.ChatExportDilRender?.mermaidSource?.(text,label)||label.toLowerCase()==='mermaid') ? ' data-pc-diagram' : ''}>${label ? `<div class="code-lang">${escapeHtml(label)}</div>` : ''}<pre><code>${escapeHtml(text)}</code></pre></div>\n`;
+        const [label='',handle] = (lang || '').trim().split(/\s/);
+        const diagramKey=/^pc-[a-z0-9-]{8,100}$/i.test(handle||'')?' data-pc-instance="'+escapeHtml(handle)+'"':'';
+        return `<div class="code"${(root.ChatExportDilRender?.mermaidSource?.(text,label)||label.toLowerCase()==='mermaid') ? ' data-pc-diagram'+diagramKey : ''}>${label ? `<div class="code-lang">${escapeHtml(label)}</div>` : ''}<pre><code>${escapeHtml(text)}</code></pre></div>\n`;
       },
     }});
     return marked.parse(protectTablePipes(md, {math})).split(PIPE).join('|');
@@ -284,8 +285,8 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
         : s.role === 'assistant' ? `<section class="msg assistant"><div class="role">${escapeHtml(s.label)}</div><div class="md">${html}</div></section>`
           : `<section class="msg notes"><div class="role">${escapeHtml(s.label)}</div><div class="md">${html}</div></section>`;
     }).join('');
-    const M=root.PageCraftGraph,diagramBySource=new Map();
-    for(const v of payload.diagrams||[]){const key=M?.sourceOf(v.raw)?.trimEnd();if(key==null)continue;if(!diagramBySource.has(key))diagramBySource.set(key,[]);diagramBySource.get(key).push(v);}
+    const M=root.PageCraftGraph,diagramBySource=new Map(),diagramByKey=new Map();
+    for(const v of payload.diagrams||[]){const key=M?.sourceOf(v.raw)?.trimEnd();if(key==null)continue;if(v.transportKey){diagramByKey.set(v.transportKey,v);continue;}if(!diagramBySource.has(key))diagramBySource.set(key,[]);diagramBySource.get(key).push(v);}
     const diagramCounts=new Map([...diagramBySource].map(([key,entries])=>[key,entries.length]));
     const renderedDiagrams=[...main.querySelectorAll('.msg.assistant [data-pc-diagram]')].map(block=>{
       const raw=block.querySelector('pre code')?.textContent;
@@ -293,10 +294,13 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
     }),renderedCounts=new Map();
     for(const {source} of renderedDiagrams){const key=source?.trimEnd();renderedCounts.set(key,(renderedCounts.get(key)||0)+1);}
     if (root.PageCraftDiagram||M) await Promise.all(renderedDiagrams.map(async ({block,source}) => {
-      const matched=diagramBySource.get(source?.trimEnd()),record=matched?.shift();
-      const native=diagramCounts.get(source?.trimEnd())===1&&renderedCounts.get(source?.trimEnd())===1?record?.native:null;
+      const key=source?.trimEnd(),handle=block.dataset.pcInstance;
+      const candidate=handle?diagramByKey.get(handle):null;
+      const matched=!handle&&diagramCounts.get(key)===1&&renderedCounts.get(key)===1?diagramBySource.get(key)?.[0]:null;
+      const record=candidate&&M?.sourceOf(candidate.raw)?.trimEnd()===key?candidate:matched;
+      const native=record?.native;
       const url = root.PageCraftDiagram?.presentationImage
-        ? await root.PageCraftDiagram.presentationImage({source,model:record?.diagram,native},payload.theme)
+        ? await root.PageCraftDiagram.presentationImage({source,model:record?.diagram,native,vector:record?.vector},payload.theme)
         : M?.image(M.clean(record?.diagram),payload.theme)||await root.PageCraftDiagram?.render?.(source,payload.theme).catch(()=>null)||M?.image(M.parse(source||''),payload.theme);
       if (!url) return;
       const img = doc.createElement('img');

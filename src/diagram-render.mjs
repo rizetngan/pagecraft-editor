@@ -33,7 +33,7 @@ window.addEventListener('message', event => {
   if (event.source !== window.parent || input?.type !== 'pagecraft-diagram-render'
     || typeof input.source !== 'string' || input.source.length > 30000) return;
   queue = queue.then(async () => {
-    let svg = null;
+    let svg = null, vector = null, topology = null;
     try {
       mermaid.initialize(diagramConfig(input.theme === 'dark'));
       const result = await mermaid.render('pc-diagram-' + (++sequence), input.source);
@@ -54,9 +54,30 @@ window.addEventListener('message', event => {
             }
           }
           svg = new XMLSerializer().serializeToString(image);
+          if(input.vector){
+            // In this network-disabled sandbox only, resolve Mermaid styling into
+            // a static snapshot. Interactive links and renderer CSS do not leave here.
+            const holder=document.createElement('div'), mounted=document.importNode(image,true);
+            holder.style.cssText='position:absolute;left:0;top:0;width:max-content';
+            holder.append(mounted);document.body.append(holder);
+            try {
+              const flattened=window.PageCraftDiagram?.copyVector(mounted,true);
+              if(flattened)vector=decodeURIComponent(flattened.slice(flattened.indexOf(',')+1));
+            } finally {holder.remove();}
+          }
         }
       }
     } catch { /* Keep the original code block if the diagram could not render. */ }
-    window.parent.postMessage({type:'pagecraft-diagram-result',svg}, '*');
+      if(input.vector){
+      try{
+        // This projection is intentionally tied to the bundled Mermaid version.
+        const parsed=await mermaid.mermaidAPI.getDiagramFromText(input.source);
+        const db=parsed?.db, vertices=db?.getVertices?.(), links=db?.getEdges?.();
+        if(vertices instanceof Map&&vertices.size<=100&&Array.isArray(links)&&links.length<=250){
+          topology={nodes:[...vertices].map(([id,v])=>[id,v.text??id]),edges:links.map(e=>[e.id,e.start,e.end])};
+        }
+      }catch{/* Visual edits still work without verified connection semantics. */}
+    }
+    window.parent.postMessage({type:'pagecraft-diagram-result',svg,vector,topology}, '*');
   });
 });

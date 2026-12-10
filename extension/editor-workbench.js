@@ -73,7 +73,19 @@
     const blocksByMessage = Object.fromEntries(items.map(item => {
       const blocks = parseItem(item);
       const appBlocks = root.ChatExportDilRender?.appBlocks?.(item.dil, item.contentReferences) || [];
+      const D=root.PageCraftDiagram,M=root.PageCraftGraph,counts=new Map();
+      for(const block of blocks){
+        const source=M?.sourceOf(block.raw);
+        if(source!=null){const key=D?.normalizeSource(source)||source;counts.set(key,(counts.get(key)||0)+1);}
+      }
       for (const block of blocks) {
+        const source=M?.sourceOf(block.raw);
+        if(source!=null){
+          const key=D?.normalizeSource(source)||source;
+          const record=counts.get(key)===1?item.nativeDiagrams?.sources?.find(e=>e[0]===key):null;
+          if(record)block.nativeDiagram={theme:item.nativeDiagrams.theme,sources:[record]};
+          block.diagramBound=true;
+        }
         if (block.kind === 'card') block.visualEdits = cloneData(item.dil?.visualEdits || []);
         if (block.kind === 'appblock') {
           const invocationId = String(block.token || '').split('APPBLOCK:')[1]?.replace(/\x00/g, '');
@@ -113,7 +125,7 @@
           if (block.token) parts.push(block.token);
         } else if (String(block.raw || '').trim()) parts.push(composeBlockRaw(block));
       }
-      const editorBlocks=(draft.blocksByMessage?.[messageId]||[]).map(block=>({id:block.id,kind:block.kind,raw:composeBlockRaw(block),segmentIndex:segmentIndexByBlock.get(block.id)??block.segmentIndex,sourceSegmentIndex:block.segmentIndex,sourceCardIndex:block.kind==='card'?(base.segments||[]).slice(0,block.segmentIndex).filter(s=>s.kind==='card').length:undefined,token:block.token,invocationId:block.invocationId,refIndex:block.refIndex,diagram:cloneData(block.diagramSourceRaw===block.raw?block.diagram:null),imageEdits:cloneData(block.imageEdits||[])}));
+      const editorBlocks=(draft.blocksByMessage?.[messageId]||[]).map(block=>({id:block.id,kind:block.kind,raw:composeBlockRaw(block),segmentIndex:segmentIndexByBlock.get(block.id)??block.segmentIndex,sourceSegmentIndex:block.segmentIndex,sourceCardIndex:block.kind==='card'?(base.segments||[]).slice(0,block.segmentIndex).filter(s=>s.kind==='card').length:undefined,token:block.token,invocationId:block.invocationId,refIndex:block.refIndex,diagram:cloneData(block.diagramSourceRaw===block.raw?block.diagram:null),diagramBound:block.diagramBound===true,nativeDiagram:cloneData(block.nativeDiagram),vector:cloneData(block.vectorRaw===block.raw?block.vector:null),imageEdits:cloneData(block.imageEdits||[])}));
       return {...base,md:parts.join('\n\n'),segments,editorBlocks};
     }).filter(Boolean);
   }
@@ -359,6 +371,200 @@
       old.dialog.remove();
       old.focus?.focus?.();
     }
+    async function openVector(messageId,blockId){
+      const block=blocks(messageId).find(b=>b.id===blockId),D=root.PageCraftDiagram,M=root.PageCraftGraph;
+      const raw=block?.raw,source=M?.sourceOf(raw);if(!D||source==null||(block.diagramSourceRaw===raw&&M.clean(block.diagram)))return;
+      closeGraph();
+      const dialog=doc.createElement('dialog'),status=doc.createElement('p'),bar=doc.createElement('div'),stage=doc.createElement('div');
+      const button=(label,run)=>{const b=doc.createElement('button');b.type='button';b.className='btn';b.textContent=label;b.onclick=run;return b;};
+      const active=current,existing=block.vectorRaw===raw?block.vector:null;
+      const finish=(image,reset=false)=>{
+        if(graphDialog?.dialog!==dialog||current!==active||blocks(messageId).find(b=>b.id===blockId)!==block||block.raw!==raw){closeGraph();return;}
+        closeGraph();previewEditing=false;previewFocusId=messageId;previewBlockId=blockId;
+        commit(()=>{
+          if(reset){delete block.vector;delete block.vectorRaw;}
+          else{block.vector={source:D.normalizeSource(source),image,topology:savedTopology};block.vectorRaw=raw;}
+        });
+      };
+      const close=button(t('editor.blockLayout.close'),closeGraph);
+      const save=button(t('editor.blockLayout.apply'),()=>{});save.classList.add('primary');save.disabled=true;
+      const reset=button(t('editor.restore'),()=>finish(null,true));reset.hidden=!existing;
+      const controls=doc.createElement('div');
+      status.style.cssText='margin:0;padding:8px 14px;font-size:12px';status.setAttribute('role','status');
+      status.textContent=t('editor.vector.loading');
+      dialog.setAttribute('aria-label',t('editor.vector.edit'));
+      dialog.style.cssText='box-sizing:border-box;padding:0;border:1px solid #7991a755;border-radius:13px;color:CanvasText;background:Canvas;color-scheme:'+current.theme+';width:min(1060px,calc(100vw - 42px));max-height:90vh;overflow:auto;font:14px system-ui';
+      bar.style.cssText='padding:10px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #7991a755';
+      controls.style.cssText='padding:6px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+      stage.style.cssText='max-height:61vh;min-height:96px;overflow:auto;padding:10px;display:block;overscroll-behavior:contain';
+      const vectorCss=doc.createElement('style');
+      vectorCss.textContent='dialog [data-pcv-selected]{outline:1px dashed #6386ad;outline-offset:3px}dialog input{color:CanvasText;background:Canvas;border:1px solid #7991a780;border-radius:6px;padding:5px 7px}';
+      bar.append(save,reset,close);dialog.append(vectorCss,bar,status,controls,stage);shadow.append(dialog);
+      graphDialog={dialog,listen:()=>{},focus:shadow.activeElement};
+      dialog.addEventListener('cancel',e=>{e.preventDefault();closeGraph();});dialog.showModal();
+      const native=block.nativeDiagram??(block.diagramBound?null:byMessage(messageId)?.nativeDiagrams);
+      const input=D.vectorImage(existing,source)?{image:existing.image,topology:existing.topology}:await D.vectorFor(source,current.theme,native);
+      if(graphDialog?.dialog!==dialog)return;
+      const svg=D.editableSvg(input?.image,doc);
+      if(!svg){status.textContent=t('editor.vector.locked');return;}
+      stage.append(svg);
+      let savedTopology=input?.topology||null;
+      const connections=D.connectedNodes(svg,savedTopology);
+      let initialArea=null;try{initialArea=svg.getBBox();}catch{}
+      const hitPaths=[...svg.querySelectorAll('path,line,polyline')].filter(eligible).slice(0,150);
+      function nearbyStroke(e){
+        let nearest=null,distance=5,second=Infinity;
+        for(const path of hitPaths){
+          const rect=path.getBoundingClientRect();
+          if(e.clientX<rect.left-6||e.clientX>rect.right+6||e.clientY<rect.top-6||e.clientY>rect.bottom+6)continue;
+          if(win.getComputedStyle(path).stroke==='none')continue;
+          try{
+            const ct=path.getScreenCTM(),total=path.getTotalLength();
+            const count=Math.max(4,Math.min(80,Math.ceil(total/10)));
+            let previous=null,closest=Infinity;
+            for(let i=0;i<=count;i++){
+              const next=path.getPointAtLength(total*i/count).matrixTransform(ct);
+              if(previous){
+                const x=next.x-previous.x,y=next.y-previous.y,u=e.clientX-previous.x,v=e.clientY-previous.y;
+                const ratio=Math.min(1,Math.max(0,(u*x+v*y)/(x*x+y*y||1)));
+                closest=Math.min(closest,Math.hypot(u-x*ratio,v-y*ratio));
+              }
+              previous=next;
+            }
+            if(closest<distance){second=distance===5?second:distance;nearest=path;distance=closest;}
+            else second=Math.min(second,closest);
+          }catch{/* Component stayed read-only. */}
+        }
+        return second-distance>1.2?nearest:null;
+      }
+      const instruction=input.derived?t('editor.vector.derived'):
+        t('editor.vector.guidance');
+      status.textContent=instruction;
+      let selected=null,drag=null,dirty=false,editors=[],undoStack=[];
+      const undo=button(t('editor.undo'),()=>{
+        const action=undoStack.pop();if(!action)return;action();
+        save.disabled=!undoStack.length;dirty=!!undoStack.length;undo.disabled=!dirty;
+        if(selected)select(selected);
+      });undo.disabled=true;bar.insertBefore(undo,reset);
+      function change(action,restore){
+        action();undoStack.push(restore);dirty=true;save.disabled=false;undo.disabled=false;
+      }
+      function attr(el,name,value){
+        if(value===el.getAttribute(name))return;
+        const old=el.getAttribute(name);
+        change(()=>el.setAttribute(name,value),()=>old===null?el.removeAttribute(name):el.setAttribute(name,old));
+      }
+      function select(el){
+        selected?.removeAttribute('data-pcv-selected');selected=el;selected.setAttribute('data-pcv-selected','');editors=[];controls.replaceChildren();
+        const type=el.localName;
+        const node=el.closest('g.node');
+        const parent=el!==node&&eligible(node)?node:el.parentElement?.closest('g');
+        if(parent&&eligible(parent)&&parent!==el)controls.append(button(t('editor.vector.parent'),()=>select(parent)));
+        const field=(label,value,apply,number=false)=>{
+          const wrap=doc.createElement('label'),input=doc.createElement('input');input.type=number?'number':'text';if(number){input.step='any';input.style.width='64px';}
+          input.value=value;input.maxLength=500;wrap.append(label+' ',input);controls.append(wrap);
+          editors.push(()=>{if(input.value!==value)apply(input.value);});
+        };
+        if(isLabel(el))field(t('editor.textContent'),el.textContent,v=>{
+          const old=[...el.childNodes];change(()=>{el.textContent=v.slice(0,500);},()=>el.replaceChildren(...old));
+        });
+        if(type==='line')for(const k of ['x1','y1','x2','y2']){
+          const value=el.getAttribute(k)||'0';if(!Number.isFinite(Number(value)))continue;
+          field(k,value,v=>{if(v.trim()&&Number.isFinite(+v)&&Math.abs(+v)<=12000)attr(el,k,String(+v));},true);
+        }
+        if(type==='polyline'||type==='polygon')field(t('editor.vector.points'),el.getAttribute('points')||'',v=>{
+          const pts=v.trim().split(/[\s,]+/);
+          if(pts.length>=4&&pts.length<=160&&pts.length%2===0&&pts.every(s=>s&&Number.isFinite(+s)&&Math.abs(+s)<=12000))attr(el,'points',pts.map(Number).join(' '));
+        });
+        if(editors.length)controls.append(button(t('editor.applyProperties'),()=>{editors.forEach(fn=>fn());select(el);}));
+        status.textContent=instruction+' · '+(el.textContent.trim().slice(0,38)||type);
+      }
+      function isLabel(el){return ['text','tspan','span','p','div'].includes(el.localName)&&!el.children.length;}
+      function eligible(el){
+        if(!el||el===svg||el.closest('defs,marker,clipPath,mask,pattern,symbol,filter')||el.closest('[style*="clip-path: url"],[style*="mask: url"]'))return false;
+        // A node's connection is never guessed from positions. In visual-only mode,
+        // its enclosing group stays locked; labels and individual paths are editable.
+        if(el.localName==='g'&&el.matches('.node'))return connections.has(el);
+        if(el.localName==='g'&&(el.matches('.clusters,.edgePaths,.edgeLabels,.nodes')||el.querySelector('.node,path.flowchart-link')))return false;
+        return isLabel(el)||['g','line','path','polyline','polygon','rect','circle','ellipse'].includes(el.localName);
+      }
+      function dragChange(el,dx,dy){
+        const type=el.localName;
+        if(connections.has(el)){
+          const pathEdits=[];
+          try{
+            const nodeMatrix=el.parentElement.getScreenCTM(),p0=new win.DOMPoint().matrixTransform(nodeMatrix),p1=new win.DOMPoint(dx,dy).matrixTransform(nodeMatrix);
+            for(const {path,start,end} of connections.get(el)){
+              const m=path.getScreenCTM().inverse(),a=p0.matrixTransform(m),b=p1.matrixTransform(m);
+              const old=path.getAttribute('d'),value=D.movePathEnd(old,start,end,b.x-a.x,b.y-a.y);
+              if(!value||!Number.isFinite(b.x-a.x)||!Number.isFinite(b.y-a.y))return;
+              pathEdits.push([path,old,value]);
+            }
+          }catch{return;}
+          const old=el.getAttribute('transform'),next='translate('+dx.toFixed(2)+' '+dy.toFixed(2)+')'+(old?' '+old:'');
+          change(()=>{el.setAttribute('transform',next);pathEdits.forEach(([path,,d])=>path.setAttribute('d',d));},
+            ()=>{if(old===null)el.removeAttribute('transform');else el.setAttribute('transform',old);pathEdits.forEach(([path,d])=>path.setAttribute('d',d));});
+          return;
+        }
+        if(type==='tspan'){
+          for(const [k,d] of [['x',dx],['y',dy]])if(Math.abs(d)>.01){
+            const absolute=el.getAttribute(k),key=absolute!==null?k:'d'+k,v=(el.getAttribute(key)||'0').trim().split(/[ ,]+/);
+            if(v.every(s=>s&&Number.isFinite(+s)))attr(el,key,v.map((s,i)=>String(+s+(absolute!==null||i===0?d:0))).join(' '));
+          }
+        }else if(el.namespaceURI===svg.namespaceURI){
+          attr(el,'transform','translate('+dx.toFixed(2)+' '+dy.toFixed(2)+')'+(el.hasAttribute('transform')?' '+el.getAttribute('transform'):''));
+        }
+      }
+      svg.addEventListener('pointerdown',e=>{
+        if(e.button!==0)return;
+        let el=e.target;
+        while(el&&el!==svg&&!eligible(el))el=el.parentElement;
+        if(!eligible(el))el=nearbyStroke(e);
+        if(!el)return;
+        const node=el.closest('g.node');
+        const move=eligible(node)&&(!isLabel(el)||e.altKey)?node:e.altKey&&eligible(el.parentElement)?el.parentElement:el;
+        select(move);
+        const matrix=move.parentElement?.getScreenCTM?.()||svg.getScreenCTM();
+        if(!matrix||move.namespaceURI!==svg.namespaceURI)return;
+        try{
+          const inv=matrix.inverse(),point=new win.DOMPoint(e.clientX,e.clientY).matrixTransform(inv);
+          drag={id:e.pointerId,el:move,inv,point,x:e.clientX,y:e.clientY};svg.setPointerCapture(e.pointerId);
+          e.preventDefault();
+        }catch{drag=null;}
+      });
+      svg.addEventListener('pointerup',e=>{
+        const d=drag;drag=null;if(!d||d.id!==e.pointerId||Math.hypot(d.x-e.clientX,d.y-e.clientY)<4)return;
+        const p=new win.DOMPoint(e.clientX,e.clientY).matrixTransform(d.inv),dx=p.x-d.point.x,dy=p.y-d.point.y;
+        if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.abs(dx)>12000||Math.abs(dy)>12000)return;
+        dragChange(d.el,dx,dy);select(d.el);
+      });
+      svg.addEventListener('pointercancel',()=>{drag=null;});
+      save.onclick=()=>{
+        editors.forEach(fn=>fn());if(!dirty)return;
+        if(!svg.style.getPropertyValue('background-color')||svg.style.backgroundColor==='rgba(0, 0, 0, 0)')svg.style.backgroundColor=current.theme==='dark'?'#171a21':'#ffffff';
+        const box=svg.viewBox.baseVal;let area;
+        try{area=svg.getBBox();}catch{/* Preserve the original viewport. */}
+        if(area&&initialArea&&box.width>0&&box.height>0){
+          const growsLeft=area.x<initialArea.x-.1,growsTop=area.y<initialArea.y-.1,
+            growsRight=area.x+area.width>initialArea.x+initialArea.width+.1,growsBottom=area.y+area.height>initialArea.y+initialArea.height+.1;
+          const left=growsLeft?Math.min(box.x,area.x-6):box.x,top=growsTop?Math.min(box.y,area.y-6):box.y;
+          const w=(growsRight?Math.max(box.x+box.width,area.x+area.width+6):box.x+box.width)-left;
+          const h=(growsBottom?Math.max(box.y+box.height,area.y+area.height+6):box.y+box.height)-top;
+          if(w>12000||h>12000){status.textContent=t('editor.vector.refused');return;}
+          if(left!==box.x||top!==box.y||w!==box.width||h!==box.height){
+            svg.setAttribute('viewBox',[left,top,w,h].join(' '));svg.setAttribute('width',Math.ceil(w));svg.setAttribute('height',Math.ceil(h));
+          }
+        }
+        if(connections.size&&savedTopology){
+          const nodes=[...connections.keys()];
+          savedTopology={...savedTopology,nodes:savedTopology.nodes.map(([key,label],i)=>[key,nodes[i].querySelector('.label')?.textContent||label])};
+        }
+        selected?.removeAttribute('data-pcv-selected');
+        const image=D.svgImage(svg);
+        if(!image){status.textContent=t('editor.vector.tooLarge');return;}
+        finish(image);
+      };
+    }
     function openGraph(messageId,blockId,options={}){
       const block=blocks(messageId).find(b=>b.id===blockId),M=root.PageCraftGraph,item=byMessage(messageId);
       const getUrl=root.chrome?.runtime?.getURL;
@@ -371,6 +577,7 @@
         const node=relative.reduce((v,i)=>(Array.isArray(v)?v:v?.children)?.[i],item.segments?.[block.segmentIndex]?.tree);
         if(!root.ChatExportDilRender?.cardDiagramEntries(node).some(entry=>entry.original===options.source))return;
       }
+      if(!card&&block.vectorRaw===block.raw&&block.vector)return;
       const src=card?options.source:M.sourceOf(block.raw);
       const originalSrc=card?src:M.sourceOf(block.diagramOriginalRaw||block.raw)||'';
       let original=M.parse(originalSrc);
@@ -409,6 +616,7 @@
           }
           currentBlock.diagramOriginalRaw??=initialRaw;
           currentBlock.raw=raw;
+          delete currentBlock.vector;delete currentBlock.vectorRaw;
           if(restoring){delete currentBlock.diagram;delete currentBlock.diagramSourceRaw;}
           else {currentBlock.diagram=updated;currentBlock.diagramSourceRaw=raw;}
         });
@@ -416,7 +624,7 @@
       graphDialog={dialog,listen,focus};
       win.addEventListener('message',listen);dialog.addEventListener('cancel',e=>{e.preventDefault();closeGraph();});
       frame.addEventListener('load',async()=>{
-        const native=await root.PageCraftDiagram?.hydrate(originalSrc,current.theme,original,byMessage(messageId)?.nativeDiagrams);
+        const native=await root.PageCraftDiagram?.hydrate(originalSrc,current.theme,original,block.nativeDiagram??(block.diagramBound?null:byMessage(messageId)?.nativeDiagrams));
         if(graphDialog?.dialog!==dialog)return;
         if(native){original=native;if(!manual)graph=native;}
         frame.contentWindow?.postMessage({type:'pc-graph-init',graph,original,theme:current.theme,locale:I18n?.tag||'en',documentWidth:Math.max(320,Math.min(1400,Number(options.width)||$('frame').getBoundingClientRect().width||720))},'*');
@@ -449,6 +657,7 @@
         return;
       }
       if(typeof data.id!=='string'||!current.order.includes(data.id))return;
+      if(data.type==='chat-export:edit-vector'){openVector(data.id,data.blockId);return;}
       if(data.type==='chat-export:edit-diagram'||data.type==='chat-export:edit-card-diagram'){openGraph(data.id,data.blockId,data);return;}
       if(data.type==='chat-export:dil-block-layout'){
         const item=byMessage(data.id),block=blocks(data.id).find(x=>x.id===data.blockId);
@@ -456,7 +665,7 @@
         const edits=data.edits.slice(0,24).filter(e=>['set-block-layout','edit-card-sibling','edit-svg-element'].includes(e?.type)&&Array.isArray(e.path)&&e.path.length<48&&e.path.every(v=>Number.isInteger(v)&&v>=0)&&typeof e.expectedType==='string'&&e.expectedType.length<=120).flatMap(e=>{
           const op={type:e.type,path:e.path,expectedType:e.expectedType};
           if(e.type==='edit-svg-element'){
-            if(!['text','tspan','line','path','polyline','polygon'].includes(e.expectedType))return [];
+            if(!['text','tspan','line','path','polyline','polygon','g','rect','circle','ellipse'].includes(e.expectedType))return [];
             const edit=root.ChatExportDilRender?.svgEditValues(e.edit)||{};
             return e.reset===true||Object.keys(edit).length?[{...op,edit,reset:e.reset===true}]:[];
           }
@@ -852,7 +1061,13 @@
     }
     async function doExport(kind){
       $('export-menu').hidden=true;setBusy(true);
-      try{await options.onExport?.(kind,current);}catch(error){saveStatus(error?.message||String(error));}finally{setBusy(false);}
+      try{
+        if(kind==='md'&&Object.values(current.blocksByMessage).some(list=>list.some(b=>b.vector&&b.vectorRaw===b.raw))){
+          const proceed=win.confirm(t('editor.vector.mdConfirm'));
+          if(!proceed)return;
+        }
+        await options.onExport?.(kind,current);
+      }catch(error){saveStatus(error?.message||String(error));}finally{setBusy(false);}
     }
     function clickAction(action,target){
       const key=target.dataset.messageId||activeId,blockKey=target.dataset.blockId;
