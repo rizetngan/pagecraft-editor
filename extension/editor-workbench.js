@@ -283,13 +283,32 @@
       }
     }
     function applySplitWidth(){
-      const vw=win.innerWidth, max=vw-Math.min(340,Math.floor(vw*.33)),min=Math.min(410,Math.floor(vw*.58));
+      const vw=win.innerWidth;
+      const min=Math.min(410,Math.floor(vw*.58));
+      let leftMin=Math.min(340,Math.floor(vw*.33));
+      const appShell=doc.querySelector('body > #root > [data-app-shell-frame]');
+      const sidebar=appShell?.querySelector('aside[data-app-shell-left-panel-appearance]');
+      const sidebarWidth=sidebar?.getBoundingClientRect().width||0;
+      // Leave space for the conversation as well as the user's open native sidebar.
+      // Do not open, close, or rewrite the sidebar; the shell still owns that state.
+      if(sidebarWidth>=100)leftMin=Math.max(leftMin,Math.min(Math.floor(vw*.61),Math.ceil(sidebarWidth)+330));
+      const max=Math.max(min,vw-leftMin);
       const width=Math.max(min,Math.min(max,Math.round(vw*splitShare)));
       host.style.setProperty('--pc-editor-width',width+'px');
       $('workspace-divider').setAttribute('aria-valuenow',String(Math.round(width/vw*100)));
       $('workspace-divider').setAttribute('aria-valuemin',String(Math.round(min/vw*100)));
       $('workspace-divider').setAttribute('aria-valuemax',String(Math.round(max/vw*100)));
-      siteStyle.textContent=workspaceMode==='split'?'html > body{width:calc(100% - '+width+'px)!important;max-width:calc(100% - '+width+'px)!important;}':'';
+      // The new ChatGPT shell has an inline viewport width, so narrowing only
+      // <body> leaves the transcript and composer behind the editor. Scope the
+      // override to the real app frame and keep its zoom/debug-panel arithmetic.
+      siteStyle.textContent=workspaceMode==='split'?`
+        html > body{width:calc(100% - ${width}px)!important;max-width:calc(100% - ${width}px)!important}
+        html > body > #root{width:100%!important;max-width:100%!important;min-width:0!important}
+        html > body > #root > [data-app-shell-frame]{
+          width:calc((100vw - ${width}px) / var(--codex-window-zoom, 1) - var(--debug-panel-width, 0px))!important;
+          max-width:calc((100vw - ${width}px) / var(--codex-window-zoom, 1))!important;
+          min-width:0!important;
+        }`:'';
     }
     function setWorkspaceMode(mode,{focus=true}={}){
       if(closed||!['full','split','closed'].includes(mode))return;

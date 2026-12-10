@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.1 · Restore true split view
+
+- Resize ChatGPT’s viewport-sized application shell in split mode so the original transcript and composer stay entirely on the left.
+- Preserve the native sidebar state, scroll position and full/collapsed workspace behavior.
+
 ## 1.10.0 · Per-diagram vector editing
 
 - Bind preview, edited HTML and print to each diagram’s own block. Identical Mermaid fences no longer share export edits. If the original lacks an unambiguous match, retain the source and render a separate copy.
