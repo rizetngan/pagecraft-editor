@@ -368,6 +368,7 @@
   'md.needsImages': '此訊息包含圖像，ZIP 匯出時從頁面補充。',
 
   'html.code': '程式碼',
+    'html.diagramFit': '符合欄寬',
   'html.copy': '複製',
   'html.copied': '已複製',
   'html.inCardAbove': '{0}（顯示在上方卡片中）',

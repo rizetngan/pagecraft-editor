@@ -416,7 +416,7 @@
       graphDialog={dialog,listen,focus};
       win.addEventListener('message',listen);dialog.addEventListener('cancel',e=>{e.preventDefault();closeGraph();});
       frame.addEventListener('load',async()=>{
-        const native=await root.PageCraftDiagram?.hydrate(originalSrc,current.theme,original);
+        const native=await root.PageCraftDiagram?.hydrate(originalSrc,current.theme,original,byMessage(messageId)?.nativeDiagrams);
         if(graphDialog?.dialog!==dialog)return;
         if(native){original=native;if(!manual)graph=native;}
         frame.contentWindow?.postMessage({type:'pc-graph-init',graph,original,theme:current.theme,locale:I18n?.tag||'en',documentWidth:Math.max(320,Math.min(1400,Number(options.width)||$('frame').getBoundingClientRect().width||720))},'*');

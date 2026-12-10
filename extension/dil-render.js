@@ -778,7 +778,7 @@
 .fw-regular{font-weight:400}.fw-medium{font-weight:500}.fw-semibold{font-weight:600}.fw-bold{font-weight:700}
 .c-secondary{color:#5d5d5d}.c-tertiary{color:#8f8f8f}.c-success{color:#2f8f46}.c-danger{color:#e02e2a}.c-warning{color:#d25e28}.c-accent,.c-info{color:#3a83f7}.tnum{font-variant-numeric:tabular-nums}
 .title{font-weight:600}.ts-xs{font-size:12px;line-height:16px}.ts-sm{font-size:14px;line-height:20px}.ts-md{font-size:16px;line-height:26px}.ts-lg{font-size:18px;line-height:28px}.ts-xl{font-size:20px;line-height:28px}.ts-2xl{font-size:24px;line-height:32px}.ts-3xl{font-size:30px;line-height:38px}
-.caption{font-size:14px;line-height:18px;color:#5d5d5d}.flow-arrow{display:block;width:100%;margin:0;padding:5px 0;text-align:center;line-height:1.2;color:inherit}.dil-diagram{margin:8px 0;min-width:0}.dil-diagram>details{font-size:12px;color:inherit}.dil-diagram-edit{display:block;margin:6px auto 10px;border:1px solid #8ba7c2;border-radius:6px;color:inherit;background:Canvas;font:inherit;font-size:12px;padding:4px 9px;cursor:pointer}.dil-diagram-image{display:block;max-width:100%;height:auto;margin:4px auto}.dil-arrow-edit{display:inline-block;min-width:12px;min-height:1em}.pc-arrow{position:relative}.pc-arrow details{position:absolute;display:inline-block;left:calc(50% + 14px);top:1px;z-index:2;font-size:11px;white-space:nowrap;text-align:left}.pc-arrow summary{list-style:none;cursor:pointer;border:1px solid currentColor;border-radius:5px;background:Canvas;color:CanvasText;padding:2px 4px;opacity:.55}.pc-arrow details:hover summary,.pc-arrow details[open] summary{opacity:1}.pc-arrow summary::-webkit-details-marker{display:none}.pc-arrow select{position:absolute;top:100%;left:0;color:CanvasText;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:2px}
+.caption{font-size:14px;line-height:18px;color:#5d5d5d}.flow-arrow{display:block;width:100%;margin:0;padding:5px 0;text-align:center;line-height:1.2;color:inherit}.dil-diagram{margin:8px 0;min-width:0}.dil-diagram>details{font-size:12px;color:inherit}.dil-diagram-edit{display:block;margin:6px auto 10px;border:1px solid var(--pc-stroke,#8ba7c2);border-radius:6px;color:var(--pc-ink,CanvasText);background:var(--pc-subpanel,Canvas);font:inherit;font-size:12px;padding:4px 9px;cursor:pointer}.dil-diagram-image{display:block;max-width:100%;height:auto;margin:4px auto}.dil-arrow-edit{display:inline-block;min-width:12px;min-height:1em}.pc-arrow{position:relative}.pc-arrow details{position:absolute;display:inline-block;left:calc(50% + 14px);top:1px;z-index:2;font-size:11px;white-space:nowrap;text-align:left}.pc-arrow summary{list-style:none;cursor:pointer;border:1px solid currentColor;border-radius:5px;background:Canvas;color:CanvasText;padding:2px 4px;opacity:.55}.pc-arrow details:hover summary,.pc-arrow details[open] summary{opacity:1}.pc-arrow summary::-webkit-details-marker{display:none}.pc-arrow select{position:absolute;top:100%;left:0;color:CanvasText;background:Canvas;border:1px solid GrayText;border-radius:5px;padding:2px}
 .cb{display:flex;align-items:center;gap:8px}.cb-box{flex:none;width:16px;height:16px;border:1.5px solid #8f8f8f;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:1;color:#fff}.cb-box.on{background:#0d0d0d;border-color:#0d0d0d}
 .radios{display:flex;flex-direction:column;gap:8px}.radios.dir-row{flex-direction:row;flex-wrap:wrap;gap:16px}.rb{flex:none;width:16px;height:16px;border:1.5px solid #8f8f8f;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}.rb.on{border-color:#0d0d0d}.rb-dot{width:8px;height:8px;border-radius:50%;background:#0d0d0d}
 .hr{border:0;border-top:1px solid rgba(13,13,13,.1);margin:4px 0;width:100%}
@@ -862,8 +862,10 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
     spaced('margin',p.margin);
     if (p.radius != null) {const v = RADIUS[p.radius] ?? (p.radius === true ? RADIUS.md : cssLength(p.radius));if (v) s.push(`border-radius:${v}`);}
     if (p.border) s.push('border:1px solid rgba(13,13,13,.1)');
+    const declaredInk=p.color??p.textColor, ink=declaredInk&&!colorRoles.has(declaredInk)?safePaint(declaredInk):null;
     const explicitBackground=p.background??p.backgroundColor??p.bgColor;
-    if (explicitBackground != null) {const v = Object.hasOwn(BACKGROUND,explicitBackground)?BACKGROUND[explicitBackground]:safePaint(explicitBackground);const token=themeAware&&v?(Object.hasOwn(DARK_BACKGROUND_TOKEN,explicitBackground)?DARK_BACKGROUND_TOKEN[explicitBackground]:neutralSurface(v)):null;if(v){s.push(token?`background:var(--dil-${token},${v})`:`background:${v}`);if(themeAware&&!token){const ink=contrastInk(v);if(ink)s.push(ink);}}}
+    if (explicitBackground != null) {const v = Object.hasOwn(BACKGROUND,explicitBackground)?BACKGROUND[explicitBackground]:safePaint(explicitBackground);const token=themeAware&&v?(Object.hasOwn(DARK_BACKGROUND_TOKEN,explicitBackground)?DARK_BACKGROUND_TOKEN[explicitBackground]:neutralSurface(v)):null;if(v){s.push(token?`background:var(--dil-${token},${v})`:`background:${v}`);if(themeAware&&!token&&!ink){const autoInk=contrastInk(v);if(autoInk)s.push(autoInk);}}}
+    if(ink)s.push(`color:${ink}`);
     if (p.align && ALIGN[p.align]) s.push(`align-items:${ALIGN[p.align]}`);
     if (p.justify && JUSTIFY[p.justify]) s.push(`justify-content:${JUSTIFY[p.justify]}`);
     if (p.clip) s.push('overflow:hidden');
@@ -898,6 +900,11 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
     const wrapped=/^([~\x60]{3,})mermaid[ \t]*\n([\s\S]*?)\n\1[ \t]*$/i.exec(source);
     if(wrapped)source=wrapped[2].trim();
     return (lang==='mermaid'||wrapped||/^(?:flowchart|graph)\s+(?:TB|TD|BT|LR|RL)\b/i.test(source))?source:null;
+  }
+  // Keep the actual drawing at its intrinsic size on screen; let the reader
+  // fit it on demand. Rasters and print always use their own available width.
+  function diagramViewport(url,fitLabel=t('html.diagramFit')) {
+    return '<div class="pc-graph-view" contenteditable="false"><label class="pc-graph-fit"><input type="checkbox"> '+escapeHtml(fitLabel)+'</label><div class="pc-diagram-scroll" role="region" tabindex="0" aria-label="Mermaid"><img class="pc-diagram-image dil-diagram-image" alt="Mermaid" draggable="false" src="'+escapeHtml(url)+'"></div></div>';
   }
   function cardDiagramOriginal(node) {
     return node?.type==='code-block'?mermaidSource(node.props?.value??textOf(node.children),node.props?.language??node.props?.lang):null;
@@ -1130,7 +1137,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
           const entry=cardDiagramEntry(node),value=String(p.pagecraftDiagram?.source??p.value??textOf(node.children)).replace(/^\n+|\n+$/g,''),code='<pre class="codeblk"><code>'+escapeHtml(value)+'</code></pre>';
           const url=entry&&opts.diagram?.(entry.key);
           if(typeof url!=='string'||!url.startsWith('data:image/svg+xml;charset=utf-8,'))return code;
-          const img='<img class="dil-diagram-image" alt="Mermaid" src="'+escapeHtml(url)+'"/>';
+          const img=opts.diagramSource===false?'<img class="dil-diagram-image" alt="Mermaid" src="'+escapeHtml(url)+'"/>':diagramViewport(url,opts.diagramFitLabel);
           const edit=opts.editorPreview&&opts.canEditDiagram?.(entry.key)?'<button type="button" class="dil-diagram-edit" data-dil-graph-path="'+escapeHtml(JSON.stringify(path))+'" data-dil-graph-source="'+escapeHtml(entry.original)+'">'+escapeHtml(opts.editorGraphLabel||'Edit diagram')+'</button>':'';
           return opts.diagramSource===false?img:'<figure class="dil-diagram">'+img+edit+'<details><summary>Mermaid · '+escapeHtml(t('dil.mermaidSource'))+'</summary>'+code+'</details></figure>';
         }
@@ -1138,10 +1145,11 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         case 'box': case 'row': case 'grid': case 'grid-item': {
           if(!ctx.inline&&arrowWrapper(node.children))return arrowMarkup(arrowField(p.pagecraftArrowText??flowArrow(node.children),path),p,path);
           // An empty box is a bar segment or swatch: fill the row's height.
+          const horizontal=node.type==='row'||(node.type==='box'&&p.direction==='row');
           const fill = !(node.children || []).some(c => c != null && c !== false && c !== '') && p.height == null && p.size == null ? ' data-fill="1"' : '';
           const peers=(node.children||[]).filter(c=>c!=null&&c!==false&&c!==true&&!(typeof c==='string'&&!c.trim()));
-          const columns=(node.type==='row'||(node.type==='box'&&p.direction==='row'))&&peers.length>=2&&peers.every(c=>['box','col','card'].includes(c.type)&&(c.children||[]).length>0);
-          return `<div class="${node.type}${columns?' pc-columns':''}"${fill}${style(p)}>${kids({...ctx, inline:false, inRow:node.type==='row'||(node.type==='box'&&p.direction==='row')})}</div>`;
+          const columns=horizontal&&peers.length>=2&&peers.every(c=>['box','col','card'].includes(c.type)&&(c.children||[]).length>0);
+          return `<div class="${node.type}${node.type==='box'&&horizontal?' dir-row':''}${columns?' pc-columns':''}"${fill}${style(p)}>${kids({...ctx, inline:false, inRow:horizontal})}</div>`;
         }
         case 'table': return `<div class="dil-table-scroll"><table class="tbl"><tbody>${kids({...ctx, table:'rows'})}</tbody></table></div>`;
         case 'table-row': return `<tr>${kids({...ctx, table:'cells'})}</tr>`;
@@ -1274,13 +1282,23 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
   }
   // Scoped to exported DIL. Native local HTML never loads this stylesheet.
   const PRESENTATION_CSS = `
+.pc-graph-view{max-width:100%;min-width:0}
+.pc-diagram-scroll{max-width:100%;min-width:0;max-height:min(70vh,740px);overflow:auto;scrollbar-width:thin}
+.dil-root .pc-diagram-scroll{max-height:720px}
+.pc-diagram-scroll:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.pc-graph-view .pc-diagram-scroll>.pc-diagram-image{display:block;width:auto;max-width:none;height:auto;margin:0 auto;cursor:default}
+.pc-graph-view:has(.pc-graph-fit>input:checked) .pc-diagram-scroll>.pc-diagram-image{max-width:100%}
+.pc-graph-fit{display:flex;align-items:center;gap:5px;width:fit-content;margin:0 0 4px auto;font:inherit;font-size:12px;cursor:pointer;color:inherit;opacity:.8}
+.pc-graph-fit>input{margin:0;accent-color:currentColor}
+@media print{.pc-graph-fit{display:none}.pc-diagram-scroll,.dil-root .pc-diagram-scroll{overflow:visible;max-height:none}.pc-graph-view .pc-diagram-scroll>.pc-diagram-image{max-width:100%;max-height:225mm;object-fit:contain}}
+
 .dil-root{container-type:inline-size;--pc-panel:#fff;--pc-subpanel:#f5f7fa;--pc-stroke:#e1e7ee;--pc-ink:#1e2937;--pc-quiet:#536276;--pc-accent:#245c90;--pc-tag:#edf0f5;color:var(--pc-ink);font-size:15px;line-height:1.62}
 .dil-root .card{gap:14px;padding:18px 20px;border:1px solid var(--pc-stroke);border-radius:16px;background:var(--pc-panel);min-width:0}
 .dil-root .card .card{padding:13px 15px;border-radius:12px}
 .dil-root :is(.row,.grid,.box.dir-row){gap:10px}
 .dil-root :is(.row,.box.dir-row)>:is(.box,.card,.grid-item){min-width:0}
 .dil-root .pc-columns{align-items:stretch}.dil-root .pc-layout-aligned svg{display:inline-block!important;vertical-align:middle}
-.dil-root .pc-columns>:is(.box,.card):not([style*="width:"]){flex:1 1 0}
+.dil-root .pc-columns>:is(.box,.card):not([style*="width:"]):not([style*="flex:"]){flex:1 1 0}
 .dil-root .pc-columns>.box[style*="background:"]{border-radius:12px}
 .dil-root .card>.hr{margin-block:5px;border-top-color:var(--pc-stroke)}
 .dil-root .box>p.t+p.t{margin-top:6px}
@@ -1312,7 +1330,8 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
 .dil-root .pc-chart-chip{width:9px;height:9px;border-radius:2px;flex:0 0 9px}
 .dil-root .dil-unknown{border-left:2px solid var(--pc-stroke);padding-inline-start:10px}
 @container (max-width:520px){
- .dil-root .card{padding:13px;gap:12px}
+ .dil-root .card:not([style*="padding"]){padding:13px}
+ .dil-root .card:not([style*="gap:"]){gap:12px}
  .dil-root .pc-columns{flex-direction:column;align-items:stretch}
  .dil-root .pc-columns>:is(.box,.card){flex:0 1 auto;max-width:100%}
  .dil-root .grid:has(>.grid-item~.grid-item){grid-template-columns:minmax(0,1fr)!important}
@@ -1345,7 +1364,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
       +card+' .rb-dot{background:#17212e}';
   }
   const cardCss = () => CARD_CSS.replace('__CJK__', fonts())+PRESENTATION_CSS;
-  const presentationOf=(input={})=>({revision:1,theme:input?.theme==='dark'?'dark':'light',width:Number.isFinite(input?.width)?Math.max(320,Math.min(1050,Math.round(input.width))):700});
+  const presentationOf=(input={})=>({revision:2,theme:input?.theme==='dark'?'dark':'light',width:Number.isFinite(input?.width)?Math.max(320,Math.min(1050,Math.round(input.width))):700});
   // Styles for the live components above, added to the card styles in the HTML export.
   const DARK_THEME_CSS = "html,body{background:#171b22!important;color:#edf0f4}.dil-root{color:#edf0f4;background:#171b22}.dil-root .card{background:#202630;color:#edf0f4;border-color:#3b424d}.dil-root .caption,.dil-root .bq,.dil-root .chart-data,.dil-root .c-secondary,.dil-root .c-tertiary{color:#aab3bf}.dil-root .tbl th,.dil-root .tbl td{border-color:#3b424d}.dil-root .badge,.dil-root .cite,.dil-root code,.dil-root .codeblk{background:#2b323d;color:#e7ebf0}.dil-root .select,.dil-root .input{background:#252c36;color:#edf0f4;border-color:#454e5b}.dil-root .btn{background:#edf0f4;color:#171b22}.dil-root .btn-secondary{background:#343d49;color:#edf0f4}.dil-root .btn-outline{background:transparent;color:#edf0f4;border-color:#596575}.dil-root .btn-ghost{background:transparent;color:#edf0f4}.dil-root .slider{background:#353d48}.dil-root .slider-thumb{background:#edf0f4;border-color:#596575}.dil-root .seg-opt{color:#b8c0ca}.dil-root .seg-opt.on{background:#3a4350;color:#fff}.dil-root .cb-box.on,.dil-root .rb.on{background:#edf0f4;border-color:#edf0f4}.dil-root .rb-dot{background:#171b22}.dil-root .img-ph,.dil-root .widget{background:#252c36;border-color:#596575;color:#c3cbd5}.dil-root a.link{color:#8ab4f8}"+darkDetailCss('html');
   const LIVE_CSS = `.dil-root.live{width:auto;padding:0;background:transparent}
@@ -1615,7 +1634,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
     const opts = {live:true, diagram:key=>init.diagrams?.[init.theme==='dark'?'dark':'light']?.[key],
-      canEditDiagram:key=>init.editableDiagrams?.includes(key),editorGraphLabel:init.text?.editorGraphEdit, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
+      canEditDiagram:key=>init.editableDiagrams?.includes(key),editorGraphLabel:init.text?.editorGraphEdit,diagramFitLabel:init.text?.diagramFit, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
     doc.documentElement.dataset.theme=init.theme==='dark'?'dark':'light';
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
     function applyTheme(theme){const value=theme==='dark'?'dark':'light';init.theme=value;doc.documentElement.dataset.theme=value;doc.documentElement.style.colorScheme=value;doc.documentElement.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.color=value==='dark'?'#edf0f4':'';style.textContent=cardCss()+'\n'+LIVE_CSS+(value==='dark'?'\n'+DARK_THEME_CSS+presentationDarkCss('html[data-theme="dark"]'):'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');for(const frame of appFrames())frame.contentWindow?.postMessage({type:'ab:theme',theme:value},'*');}
@@ -2249,7 +2268,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     evaluateRemote.close = () => {closed = true;frame.remove();};
     return evaluateRemote;
   }
-  const api = {evaluate, mermaidSource, cardDiagramSources, cardDiagramEntries, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
+  const api = {evaluate, diagramViewport,mermaidSource, cardDiagramSources, cardDiagramEntries, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
     LIVE_CSS, darkDetailCss, presentationDarkCss, presentationOf, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, applyVisualEdits, cardPath, source:() => `(${dilRenderModule})(globalThis);`};

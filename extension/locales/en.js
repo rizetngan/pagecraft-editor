@@ -380,6 +380,7 @@
 
   // The exported HTML page
   'html.code': 'code',
+    'html.diagramFit': 'Fit to width',
   'html.copy': 'Copy',
   'html.copied': 'Copied',
   'html.inCardAbove': '{0} (shown in the card above)',

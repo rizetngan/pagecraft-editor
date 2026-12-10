@@ -285,12 +285,17 @@ body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
           : `<section class="msg notes"><div class="role">${escapeHtml(s.label)}</div><div class="md">${html}</div></section>`;
     }).join('');
     const M=root.PageCraftGraph,diagramBySource=new Map();
-    for(const v of payload.diagrams||[]){const key=M?.sourceOf(v.raw)?.trimEnd();if(key==null)continue;if(!diagramBySource.has(key))diagramBySource.set(key,[]);diagramBySource.get(key).push(v.diagram);}
-    if (root.PageCraftDiagram||M) await Promise.all([...main.querySelectorAll('.msg.assistant [data-pc-diagram]')].map(async block => {
-      const raw = block.querySelector('pre code')?.textContent;
-      const source = root.ChatExportDilRender?.mermaidSource?.(raw,block.querySelector('.code-lang')?.textContent)||raw;
-      const edited=diagramBySource.get(source?.trimEnd())?.shift();
-      const url = M?.image(M.clean(edited),payload.theme)||await root.PageCraftDiagram?.render(source,payload.theme).catch(()=>null)||M?.image(M.parse(source||''),payload.theme);
+    for(const v of payload.diagrams||[]){const key=M?.sourceOf(v.raw)?.trimEnd();if(key==null)continue;if(!diagramBySource.has(key))diagramBySource.set(key,[]);diagramBySource.get(key).push(v);}
+    const diagramCounts=new Map([...diagramBySource].map(([key,entries])=>[key,entries.length]));
+    const renderedDiagrams=[...main.querySelectorAll('.msg.assistant [data-pc-diagram]')].map(block=>{
+      const raw=block.querySelector('pre code')?.textContent;
+      return {block,source:root.ChatExportDilRender?.mermaidSource?.(raw,block.querySelector('.code-lang')?.textContent)||raw};
+    }),renderedCounts=new Map();
+    for(const {source} of renderedDiagrams){const key=source?.trimEnd();renderedCounts.set(key,(renderedCounts.get(key)||0)+1);}
+    if (root.PageCraftDiagram||M) await Promise.all(renderedDiagrams.map(async ({block,source}) => {
+      const matched=diagramBySource.get(source?.trimEnd()),record=matched?.shift();
+      const native=diagramCounts.get(source?.trimEnd())===1&&renderedCounts.get(source?.trimEnd())===1?record?.native:null;
+      const url = await root.PageCraftDiagram?.presentationImage({source,model:record?.diagram,native},payload.theme)||M?.image(M.clean(record?.diagram)||M.parse(source||''),payload.theme);
       if (!url) return;
       const img = doc.createElement('img');
       img.className = 'photo'; img.alt = 'Mermaid'; img.src = url;

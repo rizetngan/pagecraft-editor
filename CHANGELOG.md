@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0 · Source-first presentation
+
+- Retain a visible ChatGPT diagram as an offline vector when its message and Mermaid source can be matched. Keep manual edits first; re-render from source when the original cannot be matched or when the export theme changes.
+- Keep wide diagrams readable at their original scale inside the preview and HTML export, with a fit-to-width option and paper-specific print sizing.
+- Start new drafts in the chat’s appearance. Preserve explicit card spacing, foreground color and layout proportions while keeping readable fallbacks. Local HTML editing is unchanged.
+
 ## 1.8.0 · Compare and edit
 
 - Compare the original conversation with the editing preview, drag the divider, expand the editor, or collapse it without discarding the draft. Jump to the source turn explicitly.

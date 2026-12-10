@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.8.0';
+  const version='1.9.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -712,6 +712,10 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       if(original.unknownComponents?.length)warnings.push(`${original.id}: ${t('warn.unknownComponents',original.unknownComponents.join(', '))}`);
       if(original.dil?.code&&!original.staticMd&&original.renderError)warnings.push(`${original.id}: ${t(original.rescuedMd?'warn.renderRescued':'warn.renderFailed',original.renderError)}`);      messages.push({...original,md:withVariants(original,md).replace(/!\[[^\]]*\]\(assets\/(?!card-)[^)]+\)/g,''),...(options.editorDraft?{editorFallbackText:fallbackText}:{})});
     }
+    if(html||pdf){
+      const native=globalThis.PageCraftDiagram?.captureNative(document,messages);
+      for(const item of messages)if(native?.has(item.id))item.nativeDiagrams=native.get(item.id);
+    }
     // The shared links are made while the pictures are copied; the card that asks counts once they are found.
     shotGap=0;const search=new Promise(r=>{searched=r;});const linking=learningLinks(messages,options.preview?'preview':mode,search);linking.catch(()=>{});
     try{if(zip)await attachData(messages,assets,warnings,html);
@@ -806,14 +810,14 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // segments stay tokens, which the page replaces with working cards.
   const htmlSegments=m=>m.segments.map((s,i)=>s.kind==='card'?`\u0000CARD:${i}\u0000`:s.md).filter(Boolean).join('\n\n');
   async function refreshEditedUi(items,assets,strict=false,presentation=null){
-    const samePresentation=item=>item.cardPresentation?.revision===presentation?.revision&&item.cardPresentation?.theme===presentation?.theme&&item.cardPresentation?.width===presentation?.width;
+    const samePresentation=item=>!item.nativeDiagrams?.sources?.length&&item.cardPresentation?.revision===presentation?.revision&&item.cardPresentation?.theme===presentation?.theme&&item.cardPresentation?.width===presentation?.width;
     const dirty=items.filter(item=>item.dil?.code&&(item.editorUiDirty||(presentation&&(item.segments||[]).some(s=>s.kind==='card')&&!samePresentation(item))));
     if(!dirty.length)return;
     const owned=editorSandbox?null:startSandbox(),evaluator=globalThis.ChatExportDilEvaluate||editorSandbox?.client||owned?.client,snapshotter=globalThis.ChatExportDilSnapshot||evaluator?.snapshot,appBlockPreview=globalThis.ChatExportAppBlockPreview||evaluator?.appblock;
     try{
       if(typeof snapshotter!=='function')throw Error('The isolated UI renderer is unavailable.');
       for(const item of dirty){
-        const dil={...item.dil,contentReferences:item.contentReferences,images:item.cardPictures||{}};
+        const dil={...item.dil,contentReferences:item.contentReferences,images:item.cardPictures||{},nativeDiagrams:item.nativeDiagrams};
         const changed=item.editorUiDirty,view=presentation||dilRender.presentationOf({theme:'light'});
         let result;
         try{
@@ -982,7 +986,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     run('pdf',async result=>{if(!result){close();return;}await ready;
       pdfName=Settings.fileBase(cfg(),{title:state.title});pageTitle=document.title;document.title=pdfName;
       tab.postMessage({type:'pdf:document',locale:I18n.locale,md:result.md,documentTitle:pdfName,version,source:state.url,exportedAt:new Date().toISOString(),warnings:result.warnings,theme:result.theme,exportHeader:result.exportHeader,imageEdits:result.imageEdits,
-        diagrams:result.items?.filter(item=>item.role!=='user').flatMap(item=>(item.editorBlocks||[]).filter(block=>globalThis.PageCraftGraph?.sourceOf(block.raw)!=null).map(({raw,diagram})=>({raw,diagram}))),
+        diagrams:result.items?.filter(item=>item.role!=='user').flatMap(item=>(item.editorBlocks||[]).filter(block=>globalThis.PageCraftGraph?.sourceOf(block.raw)!=null).map(({raw,diagram})=>({raw,diagram,native:item.nativeDiagrams}))),
         assets:result.assets.filter(a=>/\.(?:png|jpe?g|gif|webp|svg)$/i.test(a.path)).map(({path,blob,width,height,kind})=>({path,blob,width,height,kind}))},origin);},draft);}
   // 保存到 Obsidian: the files of the ZIP go to a relay tab (obsidian.html), which writes them into
   // the 笔记文件夹 the user chose once. The tab connects back to this one by job id and receives them in
@@ -1051,7 +1055,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       url:original.url,title:original.title,conversationId:original.conversationId,
       created:original.raw?.create_time??original.messages[0]?.createTime,version,
       roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},
-      items:prepared.items,assets:prepared.assets,warnings:prepared.warnings
+      theme:globalThis.PageCraftDiagram?.themeOf(document),items:prepared.items,assets:prepared.assets,warnings:prepared.warnings
     });
   }
   async function openEditor(){
