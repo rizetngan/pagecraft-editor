@@ -147,6 +147,14 @@
     if(p.textAlign)css.push('text-align:'+p.textAlign);
     return css.join(';');
   }
+  const svgLabel=node=>['text','tspan'].includes(node?.type)&&Array.isArray(node.children)&&node.children.length>0&&node.children.every(x=>typeof x==='string'||typeof x==='number');
+  const svgArrow=node=>['line','path','polyline','polygon'].includes(node?.type)&&Object.entries(node.props||{}).some(([k,v])=>/^marker(?:Start|End|-start|-end)$/.test(k)&&typeof v==='string'&&/^url\(#[\w:.-]+\)$/.test(v));
+  function svgEditValues(edit){
+    const out={};
+    for(const key of ['x','y'])if(Number.isFinite(edit?.[key]))out[key]=Math.round(Math.min(12000,Math.max(-12000,edit[key]))*100)/100;
+    if(typeof edit?.text==='string')out.text=edit.text.slice(0,500);
+    return out;
+  }
   // Visual edits are data operations applied after the original program runs.
   function applyVisualEdits(tree, edits) {
     if (!Array.isArray(edits) || !edits.length) return tree;
@@ -180,10 +188,18 @@
         target.props={...(target.props||{})};
         if(op.diagram&&typeof op.source==='string')target.props.pagecraftDiagram={model:op.diagram,source:op.source,key:op.graphKey||JSON.stringify(op.path)};
         else delete target.props.pagecraftDiagram;
-      } else if(op.type==='set-arrow-text'&&target&&typeof target==='object'&&(arrowIcon(target)||flowArrow(target.children))){
-        target.props={...(target.props||{}),pagecraftArrowText:String(op.value??'').slice(0,400)};
-      } else if(op.type==='set-arrow-align'&&target&&typeof target==='object'&&(arrowIcon(target)||flowArrow(target.children))&&['left','center','right'].includes(op.align)){
-        target.props={...(target.props||{}),pagecraftArrowAlign:op.align};
+      } else if(op.type==='edit-svg-element'&&target?.type===op.expectedType&&(svgLabel(target)||svgArrow(target))){
+        const edit=svgEditValues(op.edit);
+        target.props={...(target.props||{}),pagecraftSvg:op.reset?null:{...target.props?.pagecraftSvg,...edit}};
+      } else if(op.type==='set-arrow-text'||op.type==='set-arrow-align'){
+        if(op.type==='set-arrow-align'&&!alignments.includes(op.align))continue;
+        let arrow=target;
+        if(typeof target==='string'&&arrowText(target)){
+          const p=parentOf(op.path);if(!p)continue;
+          arrow={type:'text',props:{},children:[target]};p.parent.children[p.index]=arrow;
+        }
+        if(!arrow||typeof arrow!=='object'||!(arrowIcon(arrow)||flowArrow(arrow.children)))continue;
+        arrow.props={...(arrow.props||{}),...(op.type==='set-arrow-align'?{pagecraftArrowAlign:op.align}:{pagecraftArrowText:String(op.value??'').slice(0,400)})};
       } else if (op.type==='set-text-node' && op.path.length) {
         const p=parentOf(op.path);if(p&&typeof p.parent.children[p.index]==='string')p.parent.children[p.index]=String(op.value??'');
       } else if (op.type==='set-text' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType)) {
@@ -932,7 +948,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
     const direction=/^(?:arrow|chevron|circle-arrow|chevrons)-(down|up|left|right)$|^(down|up|left|right)-arrow$/.exec(name);
     return direction?{down:'↓',up:'↑',left:'←',right:'→'}[direction[1]||direction[2]]:'';
   };
-  const arrowText = value => /^[↓⬇⇩↧⤓⇣↑⬆⇧←⬅⇦→➡⇨↔↕⇒⇐]+[\uFE0E\uFE0F]?$/.test(String(value).trim());
+  const arrowText = value => /^[↓⬇⇩↧⤓⇣↑⬆⇧←⬅⇦→➡⇨↔↕⇒⇐↗↘↖↙↪↩⇢⟶⟵⟷]+[\uFE0E\uFE0F]?$/.test(String(value).trim());
   const flowArrow = children => {
     const plain = node => {
       if (node == null || typeof node === 'boolean') return '';
@@ -1056,11 +1072,11 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
       return !opts.editorPreview?text:'<span class="dil-editor-text dil-arrow-edit" data-dil-text-path="'+escapeHtml(JSON.stringify(path))+'"'+(node?' data-dil-arrow-text="1"':'')+' title="'+escapeHtml(opts.editorArrow?.edit||'Edit arrow')+'">'+text+'</span>';
     }
     function arrowMarkup(body,p,path,extra=''){
-      const align=['left','right'].includes(p.pagecraftArrowAlign)?p.pagecraftArrowAlign:'center';
+      const align=alignments.includes(p.pagecraftArrowAlign)?p.pagecraftArrowAlign:alignments.includes(p.textAlign)?p.textAlign:'center';
       const labels=opts.editorArrow||{};
       const controls=!opts.editorPreview?'':'<details contenteditable="false"><summary aria-label="'+escapeHtml(labels.menu||'Arrow alignment')+'" title="'+escapeHtml(labels.menu||'Arrow alignment')+'">↔</summary><select aria-label="'+escapeHtml(labels.menu||'Arrow alignment')+'" data-pc-arrow="'+escapeHtml(JSON.stringify(path))+'">'+[['left','Left'],['center','Center'],['right','Right']].map(([key,name])=>'<option value="'+key+'"'+(align===key?' selected="selected"':'')+'>'+escapeHtml(labels[key]||name)+'</option>').join('')+'</select></details>';
       if(!opts.editorPreview&&extra){
-        const override=p.pagecraftArrowAlign?{...p,textAlign:align}:Object.fromEntries(Object.entries(p).filter(([k])=>k!=='textAlign'));
+        const override={...p,textAlign:align};
         return '<p class="'+extra+' flow-arrow"'+textStyle(override)+'>'+body+'</p>';
       }
       return '<div class="flow-arrow pc-arrow '+extra+'" style="text-align:'+align+'">'+body+controls+'</div>';
@@ -1071,7 +1087,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
       if (node == null || node === false || node === true) return '';
       if (typeof node !== 'object') {
         const value=escapeHtml(node);
-        if(typeof node==='string'&&arrowText(node)&&!ctx.inline&&!ctx.inRow&&!ctx.svg&&!ctx.interactive)return '<div class="flow-arrow">'+arrowField(node,path,false)+'</div>';
+        if(typeof node==='string'&&arrowText(node)&&!ctx.inline&&!ctx.inRow&&!ctx.svg&&!ctx.interactive)return arrowMarkup(arrowField(node,path),{},path);
         return opts.editorPreview && !ctx.svg && !ctx.interactive && typeof node==='string' ? '<span class="dil-editor-text" data-dil-text-path="'+escapeHtml(JSON.stringify(path))+'">'+value+'</span>' : value;
       }
       if (Array.isArray(node)) return node.map((n,index) => walk(n,{...ctx,path:[...path,index]})).join('');
@@ -1079,7 +1095,27 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
       const p = node.props || {}, interactive=!!ctx.interactive||['button','pressable','checkbox','radio-group','radio','slider','segmented-control','select','input','textarea','date-picker','form'].includes(node.type)||!!(p.__on&&Object.keys(p.__on).length), kids = (c = ctx) => walk(node.children,{...c,path,interactive}), inline = () => walk(node.children,{...ctx,path,inline:true,interactive});
       if (ctx.svg) {
         if (!SVG_TAGS.has(node.type)) return kids();
-        return `<${node.type}${svgAttrs(p, false, !!live)}>${kids()}</${node.type}>`;
+        const keepHidden=ctx.svgDefinition||['defs','marker','linearGradient','radialGradient','clipPath','pattern'].includes(node.type);
+        const label=!keepHidden&&svgLabel(node),arrow=!keepHidden&&svgArrow(node),editable=!interactive&&(label||arrow),edit=editable?svgEditValues(p.pagecraftSvg):{};
+        const moved=edit.x||edit.y;
+        let attrs=p;
+        if(moved&&node.type==='tspan'){
+          attrs={...p};
+          for(const key of ['x','y']){
+            const offset=edit[key]||0;if(!offset)continue;
+            const list=String(p[key]??'').trim().split(/[ ,]+/);
+            if(list.every(v=>v!==''&&Number.isFinite(Number(v))))attrs[key]=list.map(v=>Number(v)+offset).join(' ');
+            else {
+              const relative='d'+key, values=String(p[relative]??'0').trim().split(/[ ,]+/);
+              if(Number.isFinite(Number(values[0])))values[0]=Number(values[0])+offset;
+              else values.unshift(offset);
+              attrs[relative]=values.join(' ');
+            }
+          }
+        }else if(moved)attrs={...p,transform:'translate('+(edit.x||0)+' '+(edit.y||0)+')'+(p.transform?' '+p.transform:'')};
+        const tools=opts.editorPreview&&editable?' data-pc-svg-path="'+escapeHtml(JSON.stringify(path))+'" data-pc-svg-type="'+node.type+'" data-pc-svg-x="'+(edit.x||0)+'" data-pc-svg-y="'+(edit.y||0)+'"'+(label?' data-pc-svg-label="1"':'')+' role="button" tabindex="0"':'';
+        const inner=label&&typeof edit.text==='string'?escapeHtml(edit.text):kids({...ctx,svgDefinition:keepHidden});
+        return `<${node.type}${svgAttrs(attrs, false, !!live)}${tools}>${inner}</${node.type}>`;
       }
       const markup=renderKnown();
       if(!markup||interactive||ctx.table==='rows'||ctx.table==='cells'||(!adjustable.has(node.type)&&!isUnknown(node)))return markup;
@@ -1101,7 +1137,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
       function renderKnown(){
       if (live) {const out = live(node, p, ctx, kids, inline);if (out !== undefined) return out;}
       switch (node.type) {
-        case 'svg': return `<svg${svgAttrs(p, true, !!live)}>${kids({svg:true})}</svg>`;
+        case 'svg': return `<svg${svgAttrs(p, true, !!live)}>${kids({svg:true,svgDefinition:false})}</svg>`;
         case 'bold': return `<strong>${inline()}</strong>`;
         case 'italic': return `<em>${inline()}</em>`;
         case 'strike': case 'strikethrough': return `<s>${inline()}</s>`;
@@ -1282,6 +1318,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
   }
   // Scoped to exported DIL. Native local HTML never loads this stylesheet.
   const PRESENTATION_CSS = `
+[data-pc-svg-path]{cursor:pointer;pointer-events:bounding-box}[data-pc-svg-path]:is(:hover,:focus-visible){outline:1px dashed #6b98cb}
 .pc-graph-view{max-width:100%;min-width:0}
 .pc-diagram-scroll{max-width:100%;min-width:0;max-height:min(70vh,740px);overflow:auto;scrollbar-width:thin}
 .dil-root .pc-diagram-scroll{max-height:720px}
@@ -1687,6 +1724,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         (init.dil.visualEdits||=[]).push(op);
         field.closest('.pc-arrow').style.textAlign=field.value;
         field.closest('details').open=false;
+        schedule();
         send({type:'dil:arrow-align',path,align:field.value});
       });
       const layoutWords=init.text?.editorLayout||{};
@@ -1761,7 +1799,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
       panel.addEventListener('mousedown',e=>{if(e.target.closest('button:not([draggable=true])'))e.preventDefault();});
       panel.addEventListener('keydown',e=>{if(e.key==='Escape')hideLayout();});
       root.addEventListener('click',e=>{
-        if(e.target.closest('button,select,input,textarea,a,[data-on],[data-dil-remove-list-item],.pc-arrow,.dil-arrow-edit'))return;
+        if(e.target.closest('button,select,input,textarea,a,[data-on],[data-dil-remove-list-item],[data-pc-svg-path],.pc-arrow,.dil-arrow-edit'))return;
         const el=e.target.closest?.('[data-pc-layout-path]');if(!el){hideLayout();return;}
         const multi=e.shiftKey||e.ctrlKey||e.metaKey;
         if(multi){e.preventDefault();e.stopImmediatePropagation();win.getSelection()?.removeAllRanges();}
@@ -1776,6 +1814,43 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         panel.style.left=Math.max(6,Math.min(rect.left,win.innerWidth-panel.offsetWidth-6))+'px';
         panel.style.top=Math.max(1,Math.min(win.innerHeight-panel.offsetHeight-2,rect.bottom+4))+'px';
       },true);
+      const vector=doc.createElement('div');vector.hidden=true;vector.setAttribute('role','dialog');
+      vector.setAttribute('aria-label',layoutWords.menu||'Edit diagram element');
+      vector.style.cssText='position:fixed;z-index:51;max-width:calc(100% - 12px);box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:9px;padding:8px;box-shadow:0 5px 18px #0004;font:12px system-ui';
+      let vectorTarget=null;
+      const vectorText=doc.createElement('input');vectorText.maxLength=500;vectorText.setAttribute('aria-label',layoutWords.text||'Text');
+      vectorText.style.cssText='display:block;box-sizing:border-box;width:100%;margin:0 0 6px';
+      const axis=key=>{
+        const label=doc.createElement('label'),field=doc.createElement('input');
+        label.append((key==='x'?'X ↔':'Y ↕')+' ',field);
+        field.type='number';field.min='-12000';field.max='12000';field.step='any';field.style.cssText='width:62px;margin:2px 6px 3px 0';field.dataset.axis=key;return [label,field];
+      };
+      const [labelX,fieldX]=axis('x'),[labelY,fieldY]=axis('y');
+      const closeVector=()=>{vector.hidden=true;vectorTarget=null;};
+      function writeVector(reset=false){
+        if(!vectorTarget||!root.contains(vectorTarget))return closeVector();
+        const {pcSvgPath,pcSvgType,pcSvgLabel}=vectorTarget.dataset;
+        const edit=svgEditValues({x:fieldX.valueAsNumber,y:fieldY.valueAsNumber,...(pcSvgLabel?{text:vectorText.value}:{})});
+        const op={type:'edit-svg-element',path:JSON.parse(pcSvgPath),expectedType:pcSvgType,edit,reset};
+        closeVector();(init.dil.visualEdits||=[]).push(op);schedule();send({type:'dil:block-layout',edits:[op]});
+      }
+      const tools=doc.createElement('div');
+      tools.append(makeButton(layoutWords.apply||'Apply',()=>writeVector()),makeButton(layoutWords.reset||'Reset',()=>writeVector(true)),makeButton(layoutWords.close||'Close',closeVector));
+      vector.append(vectorText,labelX,labelY,tools);doc.body.append(vector);
+      vector.addEventListener('keydown',e=>{if(e.key==='Escape'){const el=vectorTarget;closeVector();el?.focus();}else if(e.key==='Enter'&&!e.isComposing&&e.target.matches('input')){e.preventDefault();writeVector();}});
+      function chooseVector(event){
+        const el=event.target.closest?.('[data-pc-svg-path]');if(!el)return;
+        event.stopImmediatePropagation();event.preventDefault();hideLayout();
+        vectorTarget=el;const isLabel=!!el.dataset.pcSvgLabel;
+        vectorText.style.display=isLabel?'block':'none';vectorText.value=isLabel?el.textContent:'';
+        fieldX.value=el.dataset.pcSvgX;fieldY.value=el.dataset.pcSvgY;
+        vector.hidden=false;const r=el.getBoundingClientRect();
+        vector.style.left=Math.max(6,Math.min(r.left,win.innerWidth-vector.offsetWidth-6))+'px';
+        vector.style.top=Math.max(2,Math.min(r.bottom+4,win.innerHeight-vector.offsetHeight-2))+'px';
+        const focus=isLabel?vectorText:fieldX;focus.focus();focus.select();
+      }
+      root.addEventListener('click',chooseVector,true);
+      root.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')chooseVector(e);},true);
       const listSessions=new WeakMap();let serial=0;
       const listText=li=>{
         const copy=li.cloneNode(true);copy.querySelectorAll('[data-dil-remove-list-item]').forEach(button=>button.remove());
@@ -2268,7 +2343,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     evaluateRemote.close = () => {closed = true;frame.remove();};
     return evaluateRemote;
   }
-  const api = {evaluate, diagramViewport,mermaidSource, cardDiagramSources, cardDiagramEntries, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
+  const api = {evaluate, diagramViewport,svgEditValues,mermaidSource, cardDiagramSources, cardDiagramEntries, rescued, stateVariants, toMarkdown, tidyMarkdown,segments, isLearningViz, learningVizMarkdown, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
     LIVE_CSS, darkDetailCss, presentationDarkCss, presentationOf, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, applyVisualEdits, cardPath, source:() => `(${dilRenderModule})(globalThis);`};

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.1 · Editable arrows and vector labels
+
+- Edit and align standalone text arrows, including when the card supplies an unwrapped arrow character.
+- Click supported SVG labels to change the text or offset it horizontally and vertically. Marked arrow paths can be moved as whole elements without changing their shapes.
+- Persist these edits separately from the original card program.
+
 ## 1.9.0 · Source-first presentation
 
 - Retain a visible ChatGPT diagram as an offline vector when its message and Mermaid source can be matched. Keep manual edits first; re-render from source when the original cannot be matched or when the export theme changes.

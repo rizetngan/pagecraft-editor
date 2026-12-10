@@ -25,7 +25,8 @@ const graphSource=process.env.PC_GRAPH_SOURCE?fs.readFileSync(process.env.PC_GRA
   await page.evaluate(()=>{
    const R=ChatExportDilRender,E=ChatExportEditor,H=ChatExportHtml;
    const N=(type,children,props={})=>({type,props,children});
-   const tree=N('card',[N('title',['Offline channels']),N('box',[N('text',['Brand awareness']),N('caption',['Share product value']),N('badge',['Reviewed'],{color:'success'}),N('unknown-module',['Editable fallback'])],{background:'#edf5fc'}),N('button',['Native state'])]);
+   const tree=N('card',[N('title',['Offline channels']),N('box',[N('text',['Brand awareness']),N('caption',['Share product value']),N('badge',['Reviewed'],{color:'success'}),N('unknown-module',['Editable fallback'])],{background:'#edf5fc'}),N('button',['Native state']), '⟶',
+     N('svg',[N('defs',[N('marker',[N('path',[],{d:'M0 0L8 4L0 8z'})],{id:'head',markerWidth:8,markerHeight:8,refX:8,refY:4,orient:'auto'})]),N('text',['Editable SVG label'],{x:20,y:28,fill:'#567299'}),N('text',[N('tspan',['Nested SVG label'],{x:22,y:50})]),N('line',[],{x1:20,y1:74,x2:100,y2:74,stroke:'#567299',markerEnd:'url(#head)'})],{viewBox:'0 0 300 105',width:300,height:105})]);
    const dil={code:'DIL.render('+JSON.stringify(tree)+')'};
    const items=Array.from({length:20},(_,i)=>({id:'m'+i,role:'assistant',md:'Edited document m'+i}));
    Object.assign(items[0],{md:'\0CARD:0\0',dil,segments:[{kind:'card',tree}]});
@@ -61,6 +62,36 @@ const graphSource=process.env.PC_GRAPH_SOURCE?fs.readFileSync(process.env.PC_GRA
   const out=await browser.newPage();await out.setContent(saved);
   const f=await out.waitForFrame(async f=>!!await f.$('#root .caption'));
   assert.equal(await f.$eval('#root .caption',e=>getComputedStyle(e).textAlign),'center');
+  // The visual edits act on individual vector text and arrows, not the whole diagram.
+  const vectorDlg='div[role="dialog"]', vector=(kind)=>'[data-pc-svg-type="'+kind+'"]';
+  const dialogApply=async (kind,{x,y,text}={})=>{
+    await card.$eval(vector(kind),e=>e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true})));
+    await card.evaluate(({q,x,y,text})=>{
+      const dlg=document.querySelector(q);
+      if(text!==undefined)dlg.querySelector('input:not([type=number])').value=text;
+      for(const [k,v] of Object.entries({x,y}))if(v!==undefined)dlg.querySelector('[data-axis='+k+']').value=v;
+      if(dlg.hidden)throw Error('Vector settings did not open');dlg.querySelector('button').click();
+    },{q:vectorDlg,x,y,text});
+    await card.waitForFunction(({q,x,y})=>{const el=document.querySelector(q);return el?.dataset.pcSvgX===String(x??0)&&el?.dataset.pcSvgY===String(y??0);},{timeout:3500},{q:vector(kind),x,y}).catch(async err=>{console.log(await card.$eval(vector(kind),e=>e.outerHTML),await page.evaluate(()=>pc.draft.items[0].dil.visualEdits));throw err;});
+  };
+  const nestedBefore=await card.$eval(vector('tspan'),e=>e.getBoundingClientRect().x);
+  await dialogApply('text',{x:16,y:4,text:'Retitled SVG label'});
+  await dialogApply('tspan',{x:20,text:'Nested SVG label'});
+  const nestedAfter=await card.$eval(vector('tspan'),e=>e.getBoundingClientRect().x);
+  assert.ok(nestedAfter>nestedBefore+14,'nested text moves on the actual canvas');
+  const arrowY=await card.$eval(vector('line'),e=>e.getBoundingClientRect().top);
+  await dialogApply('line',{y:8});
+  assert.ok(await card.$eval(vector('line'),e=>e.getBoundingClientRect().top)>arrowY+5,'marked arrow shifts on the canvas');
+  await card.click('.pc-arrow .dil-arrow-edit');
+  await card.$eval('.pc-arrow .dil-arrow-edit',e=>{e.textContent='↓';e.dispatchEvent(new InputEvent('input',{bubbles:true}));e.blur();});
+  await card.select('.pc-arrow select','right');
+  await page.waitForFunction(()=>pc.draft.items[0].dil.visualEdits?.filter(e=>e.type==='edit-svg-element').length===3&&pc.draft.items[0].dil.visualEdits?.some(e=>e.type==='set-arrow-align'));
+  const extraHtml=await page.evaluate(async()=> (await ChatExportHtml.build({items:ChatExportEditor.composeHtmlItems(pc.draft),form:'single',theme:'dark'})).html);
+  const editedPage=await browser.newPage();await editedPage.setContent(extraHtml);
+  const live=await editedPage.waitForFrame(async f=>!!await f.$('#root svg line'));
+  const geometry=await live.evaluate(()=>{const svg=document.querySelector('#root svg');return {labels:[...svg.querySelectorAll('text')].map(el=>el.textContent),line:svg.querySelector('line').getAttribute('transform'),marker:svg.querySelector('line').getAttribute('marker-end'),align:getComputedStyle(document.querySelector('.flow-arrow')).textAlign,arrow:document.querySelector('.flow-arrow').textContent.trim(),handles:!!svg.querySelector('[data-pc-svg-path]')};});
+  assert.deepEqual(geometry,{labels:['Retitled SVG label','Nested SVG label'],line:'translate(0 8)',marker:'url(#head)',align:'right',arrow:'↓',handles:false});
+  await editedPage.close();
   // Insert and reorder from the same nearby toolbar, then roll back the last edit.
   await card.evaluate(()=>{
    [...document.querySelectorAll('.dil-editor-text')].find(el=>el.textContent==='Share product value').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,shiftKey:true}));
@@ -80,6 +111,6 @@ const graphSource=process.env.PC_GRAPH_SOURCE?fs.readFileSync(process.env.PC_GRA
   const positioned=await page.evaluate(()=>{const r=document.querySelector('[data-chatgpt-search-message-ids=m9]').getBoundingClientRect();return (r.top+r.bottom)/2;});
   assert.ok(Math.abs(positioned-(900-62)/2)<4,positioned);
   await page.evaluate(()=>pc.close());assert.equal(await page.evaluate(()=>document.body.getBoundingClientRect().right),1440);
-  console.log('PASS: source coordinates and fan-out routes, three workspace modes, composer click target, original scroll/centering, resizable split, persisted multi-block alignment and clean offline HTML export.');
+  console.log('PASS: source coordinates and fan-out routes, three workspace modes, composer click target, original scroll/centering, resizable split, persisted block alignment, raw arrow editing, SVG label and arrow movement, and clean offline HTML export.');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;server.close();});

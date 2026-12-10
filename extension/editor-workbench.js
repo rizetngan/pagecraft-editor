@@ -453,8 +453,13 @@
       if(data.type==='chat-export:dil-block-layout'){
         const item=byMessage(data.id),block=blocks(data.id).find(x=>x.id===data.blockId);
         if(!item?.dil||block?.kind!=='card'||!Array.isArray(data.edits))return;
-        const edits=data.edits.slice(0,24).filter(e=>['set-block-layout','edit-card-sibling'].includes(e?.type)&&Array.isArray(e.path)&&e.path.length<48&&e.path.every(v=>Number.isInteger(v)&&v>=0)&&typeof e.expectedType==='string'&&e.expectedType.length<=120).flatMap(e=>{
+        const edits=data.edits.slice(0,24).filter(e=>['set-block-layout','edit-card-sibling','edit-svg-element'].includes(e?.type)&&Array.isArray(e.path)&&e.path.length<48&&e.path.every(v=>Number.isInteger(v)&&v>=0)&&typeof e.expectedType==='string'&&e.expectedType.length<=120).flatMap(e=>{
           const op={type:e.type,path:e.path,expectedType:e.expectedType};
+          if(e.type==='edit-svg-element'){
+            if(!['text','tspan','line','path','polyline','polygon'].includes(e.expectedType))return [];
+            const edit=root.ChatExportDilRender?.svgEditValues(e.edit)||{};
+            return e.reset===true||Object.keys(edit).length?[{...op,edit,reset:e.reset===true}]:[];
+          }
           if(e.type==='edit-card-sibling'){
             if(!e.path.length||!['remove','insert-text','move'].includes(e.action))return [];
             if(e.action==='insert-text'&&typeof e.text!=='string'||e.action==='move'&&!(Number.isInteger(e.to)&&e.to>=0))return [];
@@ -477,7 +482,9 @@
         const item=byMessage(data.id),block=blocks(data.id).find(b=>b.id===data.blockId);
         if(!item?.dil||block?.kind!=='card'||!Array.isArray(data.path)||data.path.some(p=>!Number.isInteger(p)||p<0)||!['left','center','right'].includes(data.align))return;
         previewEditing=false;previewFocusId=data.id;previewBlockId=data.blockId;
-        commit(()=>{const target=item.dil.visualEdits||=[];target.push({type:'set-arrow-align',path:[...data.path],align:data.align});item.editorUiDirty=true;});return;
+        flushTyping();pushHistory(snapshot(current));
+        (item.dil.visualEdits||=[]).push({type:'set-arrow-align',path:[...data.path],align:data.align});item.editorUiDirty=true;
+        scheduleSave();return;
       }
       if(data.type==='chat-export:select-text'||data.type==='chat-export:select-message'){
         setActiveMessage(data.id,{scrollList:true,focusPreview:false});
