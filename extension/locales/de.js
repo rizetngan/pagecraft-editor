@@ -631,6 +631,8 @@
   'kind.md.side': 'Markdown .md',
   'kind.zip.side': 'Markdown .zip',
   'kind.html.side': 'HTML-Seite',
+  'kind.htmlTheme.side': 'HTML (Hell/Dunkel)',
+  'html.darkToggle': 'Dunkelmodus',
   'kind.pdf.side': 'PDF',
   'kind.obsidian.side': 'Obsidian',
   'editor.preparing': "Editor wird vorbereitet…",

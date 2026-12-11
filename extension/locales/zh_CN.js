@@ -631,6 +631,8 @@
   'kind.md.side': 'Markdown .md',
   'kind.zip.side': 'Markdown .zip',
   'kind.html.side': 'HTML 网页',
+  'kind.htmlTheme.side': 'HTML（黑白可切换）',
+  'html.darkToggle': '深色模式',
   'kind.pdf.side': 'PDF（打印）',
   'kind.obsidian.side': 'Obsidian',
   'editor.preparing': "正在准备编辑器…",

@@ -631,6 +631,8 @@
   'kind.md.side': 'Markdown .md',
   'kind.zip.side': 'Markdown .zip',
   'kind.html.side': 'HTML ページ',
+  'kind.htmlTheme.side': 'HTML（ライト／ダーク切替）',
+  'html.darkToggle': 'ダークモード',
   'kind.pdf.side': 'PDF',
   'kind.obsidian.side': 'Obsidian',
   'editor.preparing': "エディターを準備中…",

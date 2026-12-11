@@ -920,8 +920,12 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
   }
   // Keep the actual drawing at its intrinsic size on screen; let the reader
   // fit it on demand. Rasters and print always use their own available width.
-  function diagramViewport(url,fitLabel=t('html.diagramFit')) {
-    return '<div class="pc-graph-view" contenteditable="false"><label class="pc-graph-fit"><input type="checkbox"> '+escapeHtml(fitLabel)+'</label><div class="pc-diagram-scroll" role="region" tabindex="0" aria-label="Mermaid"><img class="pc-diagram-image dil-diagram-image" alt="Mermaid" draggable="false" src="'+escapeHtml(url)+'"></div></div>';
+  function diagramViewport(url,fitLabel=t('html.diagramFit'),variants=null,key=null) {
+    const svg=value=>typeof value==='string'&&value.startsWith('data:image/svg+xml;charset=utf-8,');
+    const attrs=(svg(variants?.light)&&svg(variants?.dark)&&variants.light!==variants.dark?
+      ' data-pc-light="'+escapeHtml(variants.light)+'" data-pc-dark="'+escapeHtml(variants.dark)+'"':'')+
+      (typeof key==='string'?' data-pc-card-theme-image="'+escapeHtml(key)+'"':'');
+    return '<div class="pc-graph-view" contenteditable="false"><label class="pc-graph-fit"><input type="checkbox"> '+escapeHtml(fitLabel)+'</label><div class="pc-diagram-scroll" role="region" tabindex="0" aria-label="Mermaid"><img class="pc-diagram-image dil-diagram-image" alt="Mermaid" draggable="false" src="'+escapeHtml(url)+'"'+attrs+'></div></div>';
   }
   function cardDiagramOriginal(node) {
     return node?.type==='code-block'?mermaidSource(node.props?.value??textOf(node.children),node.props?.language??node.props?.lang):null;
@@ -1177,7 +1181,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
           const entry=cardDiagramEntry(node),value=String(p.pagecraftDiagram?.source??p.value??textOf(node.children)).replace(/^\n+|\n+$/g,''),code='<pre class="codeblk"><code>'+escapeHtml(value)+'</code></pre>';
           const url=entry&&opts.diagram?.(entry.key);
           if(typeof url!=='string'||!url.startsWith('data:image/svg+xml;charset=utf-8,'))return code;
-          const img=opts.diagramSource===false?'<img class="dil-diagram-image" alt="Mermaid" src="'+escapeHtml(url)+'"/>':diagramViewport(url,opts.diagramFitLabel);
+          const img=opts.diagramSource===false?'<img class="dil-diagram-image" alt="Mermaid" src="'+escapeHtml(url)+'"/>':diagramViewport(url,opts.diagramFitLabel,opts.diagramThemes?.(entry.key),opts.switchableTheme?entry.key:null);
           const edit=opts.editorPreview&&opts.canEditDiagram?.(entry.key)?'<button type="button" class="dil-diagram-edit" data-dil-graph-path="'+escapeHtml(JSON.stringify(path))+'" data-dil-graph-source="'+escapeHtml(entry.original)+'">'+escapeHtml(opts.editorGraphLabel||'Edit diagram')+'</button>':'';
           return opts.diagramSource===false?img:'<figure class="dil-diagram">'+img+edit+'<details><summary>Mermaid · '+escapeHtml(t('dil.mermaidSource'))+'</summary>'+code+'</details></figure>';
         }
@@ -1674,8 +1678,9 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const execute = (code, scope) => Function(...Object.keys(scope), code)(...Object.values(scope));
     // Each render records what the card binds to its AppBlocks; the frames get the new values after it.
     const binds = new Map(), posted = new WeakMap();
-    const opts = {live:true, diagram:key=>init.diagrams?.[init.theme==='dark'?'dark':'light']?.[key],
-      canEditDiagram:key=>init.editableDiagrams?.includes(key),editorGraphLabel:init.text?.editorGraphEdit,diagramFitLabel:init.text?.diagramFit, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, init.theme || 'light');}};
+    const initialTheme=init.theme;
+    const opts = {live:true, switchableTheme:!!init.switchableTheme, diagram:key=>init.diagrams?.[init.theme==='dark'?'dark':'light']?.[key],
+      canEditDiagram:key=>init.editableDiagrams?.includes(key),editorGraphLabel:init.text?.editorGraphEdit,diagramFitLabel:init.text?.diagramFit, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, (init.switchableTheme?initialTheme:init.theme) || 'light');}};
     doc.documentElement.dataset.theme=init.theme==='dark'?'dark':'light';
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
     function applyTheme(theme){const value=theme==='dark'?'dark':'light';init.theme=value;doc.documentElement.dataset.theme=value;doc.documentElement.style.colorScheme=value;doc.documentElement.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.color=value==='dark'?'#edf0f4':'';style.textContent=cardCss()+'\n'+LIVE_CSS+(value==='dark'?'\n'+DARK_THEME_CSS+presentationDarkCss('html[data-theme="dark"]'):'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');for(const frame of appFrames())frame.contentWindow?.postMessage({type:'ab:theme',theme:value},'*');}
@@ -2014,13 +2019,25 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     });
     win.addEventListener('message', e => {
       const d = e.data;
-      if (d?.type === 'dil:theme' && e.source === host) {applyTheme(d.theme);if(init.diagrams)schedule();return;}
+      if (d?.type === 'dil:theme' && e.source === host) {
+        applyTheme(d.theme);
+        if(init.switchableTheme){
+          for(const image of root.querySelectorAll('img[data-pc-card-theme-image]')){
+            const url=init.diagrams?.[init.theme]?.[image.dataset.pcCardThemeImage];
+            if(typeof url==='string'&&url.startsWith('data:image/svg+xml;charset=utf-8,')&&image.getAttribute('src')!==url)image.src=url;
+          }
+        }else if(init.diagrams)schedule();
+        return;
+      }
       if (d?.type === 'dil:set' && e.source === host) {store.set(d.key, d.value);schedule();}
       else if (d?.type === 'ab:size') {const f = [...doc.querySelectorAll('iframe')].find(x => x.contentWindow === e.source);if (f) setFrameHeight(f, d.height);}
       // An AppBlock that has just loaded asks for the card's values; one may call a bound function.
       else if (d?.type === 'ab:ready' || d?.type === 'ab:call') {
         const f = appFrames().find(x => x.contentWindow === e.source);if (!f) return;
-        if (d.type === 'ab:ready') return postBindings(f);
+        if (d.type === 'ab:ready') {
+          if(init.switchableTheme)f.contentWindow?.postMessage({type:'ab:theme',theme:init.theme},'*');
+          return postBindings(f);
+        }
         const fn = bindingsOf(binds.get(f.getAttribute('data-invocation')), live.handlers).callbacks[d.name];
         if (typeof fn === 'function') try {fn(...(Array.isArray(d.args) ? d.args : []));} catch {}
       }

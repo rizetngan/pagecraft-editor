@@ -32,7 +32,7 @@ PageCraft 由 [rizetngan](https://github.com/rizetngan) 维护，基于 [letheli
 | **区块与表格** | 左侧「＋」插行、表格或图片。用手柄拖动整块；网格拖选建表尺寸。普通表格可增删行列、切换表头、粘贴 Excel 数据。 |
 | **图片和校对** | 插图、换图、拖拽缩放或输入精确宽度、加图注；查找替换、撤销重做、另存副本。 |
 | **ChatGPT 编辑与直出** | 可选择消息后直接导出，或在预览中编辑正文、图片、DIL 卡片与支持的 AppBlock，再导出。消息定位、深浅预览和草稿恢复保留。 |
-| **ChatGPT 导出格式** | HTML、Markdown、Markdown 资源 ZIP、PDF（通过打印对话框）、Obsidian。部分原生演示会按设置保留截图或链接，并非所有卡片都可离线复现。 |
+| **ChatGPT 导出格式** | HTML、HTML（黑白可切换）、Markdown、Markdown 资源 ZIP、PDF（通过打印对话框）、Obsidian。部分原生演示会按设置保留截图或链接，并非所有卡片都可离线复现。 |
 
 ## 为什么用 PageCraft
 

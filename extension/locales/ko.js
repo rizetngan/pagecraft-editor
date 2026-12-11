@@ -631,6 +631,8 @@
   'kind.md.side': 'Markdown .md',
   'kind.zip.side': 'Markdown .zip',
   'kind.html.side': 'HTML 페이지',
+  'kind.htmlTheme.side': 'HTML (밝게/어둡게 전환)',
+  'html.darkToggle': '다크 모드',
   'kind.pdf.side': 'PDF',
   'kind.obsidian.side': 'Obsidian',
   'editor.preparing': "편집기 준비 중…",

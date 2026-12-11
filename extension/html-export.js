@@ -213,16 +213,25 @@
       const i=frames.findIndex(f=>f.host===e.detail);
       if(i>=0)frames.splice(i,1);
     });
+    const themeToggle=document.querySelector('.pc-export-theme');
+    function applyTheme(value){
+      const theme=value==='dark'?'dark':'light';data.theme=theme;document.documentElement.dataset.theme=theme;
+      themeToggle?.setAttribute('aria-pressed',String(theme==='dark'));
+      for(const image of document.querySelectorAll('.pc-diagram-image[data-pc-dark]')){
+        const url=theme==='dark'?image.dataset.pcDark:image.dataset.pcLight;
+        if(url&&image.getAttribute('src')!==url)image.src=url;
+      }
+      for(const f of frames)f.frame.contentWindow?.postMessage({type:'dil:theme',theme},'*');
+      document.querySelectorAll('iframe.ab-frame').forEach(frame=>frame.contentWindow?.postMessage({type:'ab:theme',theme},'*'));
+    }
+    themeToggle?.addEventListener('click',()=>applyTheme(data.theme==='dark'?'light':'dark'));
+    if(data.switchableTheme)document.querySelectorAll('iframe.ab-frame').forEach(frame=>{
+      frame.addEventListener('load',()=>frame.contentWindow?.postMessage({type:'ab:theme',theme:data.theme},'*'));
+    });
     addEventListener('message', e => {
       const d = e.data || {};
       if(data.editorPreview&&e.source===window.parent&&d.type==='chat-export:set-theme'){
-        const theme=d.theme==='dark'?'dark':'light';data.theme=theme;document.documentElement.dataset.theme=theme;
-        for(const image of document.querySelectorAll('.pc-diagram img[data-pc-dark]')){
-          const url=theme==='dark'?image.dataset.pcDark:image.dataset.pcLight;
-          if(url&&image.getAttribute('src')!==url)image.src=url;
-        }
-        for(const f of frames)f.frame.contentWindow?.postMessage({type:'dil:theme',theme},'*');
-        document.querySelectorAll('iframe.ab-frame').forEach(frame=>frame.contentWindow?.postMessage({type:'ab:theme',theme},'*'));
+        applyTheme(d.theme);
         return;
       }
       const f = frames.find(x => x.frame.contentWindow === e.source);
@@ -231,7 +240,7 @@
         return;
       }
       const message = data.messages[f.msg] || {};
-      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, diagrams:message.diagrams, editableDiagrams:message.editableDiagrams, blocks:message.blocks, text:data.dilText, theme:data.theme, editorPreview:!!data.editorPreview, blockId:f.host.dataset.editorBlockId||null}, '*');
+      if (d.type === 'dil:hello') f.frame.contentWindow.postMessage({type:'dil:init', runtime, frame:f.id, card:f.card, dil:message.dil, images:message.images, diagrams:message.diagrams, editableDiagrams:message.editableDiagrams, blocks:message.blocks, text:data.dilText, theme:data.theme, switchableTheme:!!data.switchableTheme, editorPreview:!!data.editorPreview, blockId:f.host.dataset.editorBlockId||null}, '*');
       else if(d.type==='dil:edit-diagram'&&data.editorPreview){const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId&&Array.isArray(d.path)&&typeof d.source==='string')window.parent.postMessage({type:'chat-export:edit-card-diagram',id,blockId,path:d.path,relative:d.relative,source:d.source,width:d.width},'*');}
       else if (d.type === 'dil:select-text' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId)window.parent.postMessage({type:'chat-export:select-block',id,blockId},'*');}
       else if (d.type === 'dil:edit-text' && data.editorPreview) {const id=f.host.closest('[data-message-id]')?.dataset.messageId,blockId=f.host.dataset.editorBlockId;if(id&&blockId&&Array.isArray(d.path))window.parent.postMessage({type:'chat-export:dil-edit-text',id,blockId,path:d.path,value:String(d.value??''),arrow:d.arrow===true},'*');}
@@ -253,7 +262,12 @@
         return;
       }
       const open = e.target.closest('.ab-open');
-      if (open) {const src = open.closest('.appblock').querySelector('iframe.ab-frame')?.getAttribute('srcdoc');if (src) window.open(URL.createObjectURL(new Blob([src], {type:'text/html'})), '_blank');return;}
+      if (open) {
+        let src=open.closest('.appblock').querySelector('iframe.ab-frame')?.getAttribute('srcdoc');
+        if(src&&data.switchableTheme)src=src.replace(/<style id="chat-export-theme"(?: media="not all")?>/,'<style id="chat-export-theme"'+(data.theme==='dark'?'':' media="not all"')+'>');
+        if(src)window.open(URL.createObjectURL(new Blob([src],{type:'text/html'})),'_blank');
+        return;
+      }
       const picture = e.target.closest('.md img, .user-images img');
       if(picture?.matches(".pc-diagram-image"))return;
       if(data.editorPreview&&picture?.closest("[data-editor-block-id]"))return;
@@ -630,13 +644,25 @@ html[data-theme="dark"] .map-load{background:#252c36;color:#edf0f4;border-color:
 html[data-theme="dark"] .map-note{color:#efb5b6}
 html[data-theme="dark"] .chip:hover{background:#2b323d}
 `;
-  // input: {title, url, version, exportedAt, form:'folder'|'single', maps:boolean,
+  const THEME_SWITCH_CSS = `
+.pc-export-tools{display:flex;justify-content:flex-end;margin:0 0 8px}
+header.top.pc-export-has-switch{position:relative}
+header.top.pc-export-has-switch>.pc-export-tools{float:right;margin:0 0 8px 14px}
+.pc-export-theme{font:500 13px/1.35 system-ui,sans-serif;white-space:nowrap;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bubble);color:var(--text);cursor:pointer}
+.pc-export-theme:hover{border-color:var(--muted)}
+.pc-export-theme:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+@media(max-width:360px){header.top.pc-export-has-switch>.pc-export-tools{float:none;margin-left:0}}
+@media print{.pc-export-tools{display:none!important}}
+`;
+  // input: {title, url, version, exportedAt, form:'folder'|'single', maps:boolean, switchableTheme?:boolean,
   //   items:[the panel's messages after its archive pass: id, role, md (cards as \u0000CARD:n\u0000),
   //     segments, dil, contentReferences, smallImages, uiImages, cardFiles, mapImages],
   //   assets:[{path, blob, kind, messageId}], warnings:[...], document?}
   // Returns {html, files:[{path, blob}] (folder form: the assets the page links), stats}.
   async function build(input) {
-    const R = root.ChatExportDilRender, doc = input.document || root.document, single = input.form === 'single';
+    const R = root.ChatExportDilRender, doc = input.document || root.document;
+    const switchableTheme=input.switchableTheme===true&&!input.editorPreview, single=switchableTheme||input.form==='single';
+    const bothThemes=switchableTheme||input.editorPreview;
     if (!R?.mountLive) throw Error(t('err.renderModule'));
     const nonce = `s${Math.random().toString(36).slice(2, 10)}`;
     const usable = (input.assets || []).filter(a => a.blob && !['ui-data', 'appblock'].includes(a.kind));
@@ -712,8 +738,9 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
       const chartSources=R.cardDiagramEntries(cardTrees.map(s=>s.tree)), model=root.PageCraftGraph;
       const editableDiagrams=input.editorPreview&&model?chartSources.filter(e=>model.clean(e.model)||model.parse(e.source)).map(e=>e.key):[];
       const theme=input.theme==='dark'?'dark':'light';
-      const cardDiagrams=chartSources.length?Object.fromEntries(await Promise.all((input.editorPreview?['light','dark']:[theme]).map(async mode=>[mode,root.PageCraftDiagram?.renderAll?await root.PageCraftDiagram.renderAll(chartSources.map(e=>({...e,native:item.nativeDiagrams})),mode):Object.fromEntries(chartSources.flatMap(({key,source,model})=>{const M=root.PageCraftGraph,url=M?.image(M.clean(model)||M.parse(source),mode);return url?[[key,url]]:[];}))]))):null;
-      const staticOpts = {live:true, diagram:source=>cardDiagrams?.[theme]?.[source], diagramFitLabel:t('html.diagramFit'), image:src => images[src] || null, math:R.mathml,
+      const cardDiagrams=chartSources.length?Object.fromEntries(await Promise.all((bothThemes?['light','dark']:[theme]).map(async mode=>[mode,root.PageCraftDiagram?.renderAll?await root.PageCraftDiagram.renderAll(chartSources.map(e=>({...e,native:item.nativeDiagrams})),mode):Object.fromEntries(chartSources.flatMap(({key,source,model})=>{const M=root.PageCraftGraph,url=M?.image(M.clean(model)||M.parse(source),mode);return url?[[key,url]]:[];}))]))):null;
+      const staticOpts = {live:true, diagram:source=>cardDiagrams?.[theme]?.[source],
+        diagramThemes:switchableTheme?key=>({light:cardDiagrams?.light?.[key],dark:cardDiagrams?.dark?.[key]}):null, diagramFitLabel:t('html.diagramFit'), image:src => images[src] || null, math:R.mathml,
         widget:id => {const b = blocks.find(x => x.invocationId === id);if (!b) return null;const shot = preview(b);return `<div class="ab-static">${shot ? `<img src="${escapeHtml(shot)}" alt="">` : ''}<span>🧩 ${escapeHtml(t('html.appInCard', b.title))}</span></div>`;}};
       // A slot alone in a paragraph takes the paragraph's place (a figure cannot sit inside <p>).
       html = html.replace(new RegExp(`<p>(<x-slot data-k="${nonce}" [^>]*></x-slot>)</p>`, 'g'), '$1');
@@ -748,7 +775,7 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
         };
         const pictures=await Promise.all(ctx.diagrams.map((diagram,i)=>picture(diagram,i,theme)));
         const alternative=theme==='dark'?'light':'dark';
-        const other=input.editorPreview?await Promise.all(ctx.diagrams.map((diagram,i)=>pictures[i]?picture(diagram,i,alternative):null)):[];
+        const other=bothThemes?await Promise.all(ctx.diagrams.map((diagram,i)=>pictures[i]?picture(diagram,i,alternative):null)):[];
         html = html.replace(new RegExp(`<div class="codeblock" data-pc-diagram="${nonce}-(\\d+)">([\\s\\S]*?)</pre></div>`, 'g'), (all, index, code) => {
           const id=ctx.diagrams[index]?.chart?.id;
           const editUi=input.editorPreview&&id&&graphs[index]&&!ctx.diagrams[index]?.chart?.vector?'<button class="pc-diagram-edit" contenteditable="false" data-pc-edit-diagram="'+escapeHtml(id)+'">'+escapeHtml(t('editor.graphEdit'))+'</button>':'';
@@ -783,10 +810,11 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
       return `<div class="header-edit-row ${css}"><${tag} data-editor-header="${field}" contenteditable="plaintext-only" spellcheck="false">${value}</${tag}>${removeButton(field)}</div>`;
     };
     const headerRows=[row('title',escapeHtml(title),'h1'),row('source',source,'p','meta'),row('details',details,'p','meta')].join('');
-    const documentHeader=headerRows?`<header class="top">${headerRows}${input.editorPreview?removeButton('all'):''}</header>`:'';
+    const themeToggle=switchableTheme?`<div class="pc-export-tools"><button class="pc-export-theme" type="button" aria-pressed="${input.theme==='dark'}">${escapeHtml(t('html.darkToggle'))}</button></div>`:'';
+    const documentHeader=headerRows?`<header class="top${switchableTheme?' pc-export-has-switch':''}">${themeToggle}${headerRows}${input.editorPreview?removeButton('all'):''}</header>`:themeToggle;
     // The page's own words, in the language of the export (the page has no extension to ask).
     const text = Object.fromEntries(['copy', 'copied', 'mapConnecting', 'mapRetry', 'mapOnline', 'mapFailed', 'mapTimeout', 'mapBack', 'mapTilesFailed', 'mapTileFailed', 'mapCtrl'].map(k => [k, t(`html.${k}`)]));text.card = t('md.card');
-    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:input.editorPreview?{...R.pageText(),diagramFit:t('html.diagramFit'),editorRemove:t('editor.remove'),editorLayout:{menu:t('editor.blockLayout.menu'),text:t('editor.blockLayout.text'),block:t('editor.blockLayout.block'),left:t('editor.blockLayout.left'),center:t('editor.blockLayout.center'),right:t('editor.blockLayout.right'),width:t('editor.blockLayout.width'),gap:t('editor.blockLayout.gap'),padding:t('editor.blockLayout.padding'),apply:t('editor.blockLayout.apply'),reset:t('editor.blockLayout.reset'),close:t('editor.blockLayout.close'),add:t('editor.addText'),move:t('editor.componentTree'),up:t('editor.moveUp'),down:t('editor.moveDown'),remove:t('editor.removeComponent')},editorGraphEdit:t('editor.graphEdit'),editorArrow:{menu:t('editor.arrowAlign'),edit:t('editor.arrowEdit'),left:t('editor.arrowLeft'),center:t('editor.arrowCenter'),right:t('editor.arrowRight')}}:{...R.pageText(),diagramFit:t('html.diagramFit')}, theme:input.theme==='dark'?'dark':'light', editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
+    const data = {boot:CARD_BOOT, messages, maps:!!input.maps, mapPlaces, text, dilText:input.editorPreview?{...R.pageText(),diagramFit:t('html.diagramFit'),editorRemove:t('editor.remove'),editorLayout:{menu:t('editor.blockLayout.menu'),text:t('editor.blockLayout.text'),block:t('editor.blockLayout.block'),left:t('editor.blockLayout.left'),center:t('editor.blockLayout.center'),right:t('editor.blockLayout.right'),width:t('editor.blockLayout.width'),gap:t('editor.blockLayout.gap'),padding:t('editor.blockLayout.padding'),apply:t('editor.blockLayout.apply'),reset:t('editor.blockLayout.reset'),close:t('editor.blockLayout.close'),add:t('editor.addText'),move:t('editor.componentTree'),up:t('editor.moveUp'),down:t('editor.moveDown'),remove:t('editor.removeComponent')},editorGraphEdit:t('editor.graphEdit'),editorArrow:{menu:t('editor.arrowAlign'),edit:t('editor.arrowEdit'),left:t('editor.arrowLeft'),center:t('editor.arrowCenter'),right:t('editor.arrowRight')}}:{...R.pageText(),diagramFit:t('html.diagramFit')}, theme:input.theme==='dark'?'dark':'light', ...(switchableTheme?{switchableTheme:true}:{}), editorPreview:!!input.editorPreview, focusMessageId:input.focusMessageId || null,focusMessageOffset:Number.isFinite(input.focusMessageOffset)?input.focusMessageOffset:0};
     const html = `<!doctype html>
 <html lang="${I18n.tag}" data-theme="${data.theme}">
 <head>
@@ -794,7 +822,7 @@ html[data-theme="dark"] .chip:hover{background:#2b323d}
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="generator" content="PageCraft Editor ${escapeHtml(input.version || '')}">
 <title>${escapeHtml(typeof header.title==='string'?header.title:title)}</title>
-<style>${R.CARD_CSS}\n${R.LIVE_CSS}\n${pageCss() + DARK_PAGE_CSS + DARK_CONTENT_DETAILS + R.presentationDarkCss('html[data-theme="dark"]')}</style>
+<style>${R.CARD_CSS}\n${R.LIVE_CSS}\n${pageCss() + DARK_PAGE_CSS + DARK_CONTENT_DETAILS + R.presentationDarkCss('html[data-theme="dark"]') + (switchableTheme?THEME_SWITCH_CSS:'')}</style>
 </head>
 <body>
 <div class="page">

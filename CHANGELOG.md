@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.0 · Switchable HTML export
+
+- Export one HTML file with a light/dark switch from either ChatGPT export menu. The starting theme follows the current draft, and switching keeps the current card and diagram state. Existing formats are unchanged.
+
 ## 1.11.0 · Stable preview and batch editing
 
 - Keep the reading position through edits, undo and redo; switch themes without remounting the preview. Deliberate message navigation still scrolls.

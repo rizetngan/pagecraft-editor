@@ -645,6 +645,8 @@
   'kind.md.side': 'Markdown .md',
   'kind.zip.side': 'Markdown .zip',
   'kind.html.side': 'HTML page',
+  'kind.htmlTheme.side': 'HTML (light/dark switch)',
+  'html.darkToggle': 'Dark mode',
   'kind.pdf.side': 'PDF',
   'kind.obsidian.side': 'Obsidian',
   'editor.preparing': "Preparing editor…",

@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.11.0';
+  const version='1.12.0';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -24,7 +24,7 @@
 <div class="view" id="listView"><div class="sbf"><button class="fchip" id="all">${esc(t('side.all'))}</button><button class="fchip" id="mine">${esc(t('side.mine'))}</button><button class="fchip" id="answers">${esc(t('side.answers'))}</button><button class="fchip" id="invert">${esc(t('side.invert'))}</button><button class="fchip" id="none">${esc(t('side.none'))}</button></div>
 <div id="list"></div>
 <div class="sbfoot"><div class="stx" id="stx"><div id="status" role="status" aria-live="polite"></div><button id="stop" disabled title="${esc(t('side.stopTip'))}">${icon('stop')}${esc(t('side.stop'))}</button></div><textarea id="output" hidden readonly aria-label="${esc(t('side.previewLabel'))}"></textarea>
-<div class="sbrow"><span id="count">${esc(t('side.count',0,0))}</span><button id="edit" type="button">${esc(t('side.edit'))}</button><span class="opill" id="exportPill"><button id="export" type="button" aria-expanded="false" aria-controls="exportFormats">${esc(t('side.export'))}<span aria-hidden="true">⌄</span></button></span><div id="exportFormats" hidden role="group" aria-label="${esc(t('side.export'))}">${['html','pdf','md','zip','obsidian'].map(k=>`<button type="button" data-format="${k}">${esc(t('kind.'+k+'.side'))}</button>`).join('')}<button type="button" id="obsOpen" hidden>${esc(t('side.obsOpen'))}</button></div></div>
+<div class="sbrow"><span id="count">${esc(t('side.count',0,0))}</span><button id="edit" type="button">${esc(t('side.edit'))}</button><span class="opill" id="exportPill"><button id="export" type="button" aria-expanded="false" aria-controls="exportFormats">${esc(t('side.export'))}<span aria-hidden="true">⌄</span></button></span><div id="exportFormats" hidden role="group" aria-label="${esc(t('side.export'))}">${['html','html-theme','pdf','md','zip','obsidian'].map(k=>`<button type="button" data-format="${k}">${esc(t(k==='html-theme'?'kind.htmlTheme.side':'kind.'+k+'.side'))}</button>`).join('')}<button type="button" id="obsOpen" hidden>${esc(t('side.obsOpen'))}</button></div></div>
 ${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>'}<button class="lnk" id="useFolder" hidden>${esc(t('side.htmlBig'))}</button></div></div>
 <div class="view setview" id="setView" hidden></div></div>`;
   const $=id=>ui.getElementById(id),route=()=>location.origin+location.pathname,seconds=ms=>(ms/1000).toFixed(2);
@@ -975,10 +975,10 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     });
     return {md,assets:keptAssets,warnings:warningsOut,messages:messageIds,cards,items,imageEdits,diagramRecords,learningResult:linkResult,exportHeader:draft.exportHeader,theme:draft.theme==='dark'?'dark':'light'};
   }
-  async function htmlBlob(result){const form=cfg().htmlForm,exporter=globalThis.ChatExportHtml;
+  async function htmlBlob(result,switchableTheme){const form=switchableTheme?'single':cfg().htmlForm,exporter=globalThis.ChatExportHtml;
     if(!exporter)throw Error(t('err.htmlModule'));
     $('status').textContent=t('status.buildingHtml');
-    const out=await exporter.build({title:state.title,url:state.url,version,form,roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:result.items,assets:result.assets,warnings:result.warnings,theme:result.theme,exportHeader:result.exportHeader,imageEdits:result.imageEdits,exportedAt:new Date().toISOString()});
+    const out=await exporter.build({title:state.title,url:state.url,version,form,switchableTheme,roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:result.items,assets:result.assets,warnings:result.warnings,theme:result.theme,exportHeader:result.exportHeader,imageEdits:result.imageEdits,exportedAt:new Date().toISOString()});
     result.htmlStats=out.stats;
     if(form==='single')return new Blob([out.html],{type:'text/html;charset=utf-8'});
     const zip=new JSZip();zip.file('conversation.html',out.html);for(const f of out.files)zip.file(f.path,f.blob);
@@ -986,10 +986,10 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     return zip.generateAsync({type:'blob'});}
   // 文件名 settings: title and date in the chosen order, the version at the end only when asked.
   function filename(ext){return `${Settings.fileBase(cfg(),{title:state.title})}.${ext}`;}
-  async function run(mode,deliver,draft=null){if(busyFlag)return;controller=new AbortController();busy(true);const started=performance.now();let done=false;try{await settings.ready;
+  async function run(mode,deliver,draft=null){if(busyFlag)return;const switchableTheme=mode==='html-theme';if(switchableTheme)mode='html';controller=new AbortController();busy(true);const started=performance.now();let done=false;try{await settings.ready;
     const result=draft?await buildEdited(draft,mode):await build(mode==='zip'||mode==='html'||mode==='pdf'||mode==='obsidian',mode);if(mode!=='html'){$('output').value=result.md;if(mode==='preview')$('output').hidden=false;}
     if(mode==='pdf'||mode==='obsidian'){assertCurrent();await deliver(result);}
-    else if(mode!=='preview'){let blob;if(mode==='html')blob=await htmlBlob(result);else if(mode==='zip'){
+    else if(mode!=='preview'){let blob;if(mode==='html')blob=await htmlBlob(result,switchableTheme);else if(mode==='zip'){
       const zip=new JSZip();zip.file('conversation.md',result.md);for(const asset of result.assets)zip.file(asset.path,asset.blob);
       const live=await buildEdited(draft,'html',result.learningResult),htmlOut=await globalThis.ChatExportHtml.build({title:state.title,url:state.url,version,form:'single',roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:live.items,assets:live.assets,warnings:live.warnings,theme:live.theme,exportHeader:live.exportHeader,exportedAt:new Date().toISOString()});
       zip.file('conversation.html',htmlOut.html);for(const file of htmlOut.files||[])zip.file(file.path,file.blob);
@@ -997,10 +997,10 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       // The export record is for developers, like ui/: only with 高级 → 附带调试数据 (what went wrong is also at the end of the Markdown).
       if(cfg().uiFolder)zip.file('manifest.json',JSON.stringify(manifest,null,2));blob=await zip.generateAsync({type:'blob'});
     }else blob=new Blob([result.md],{type:'text/markdown;charset=utf-8'});
-    assertCurrent();const url=URL.createObjectURL(blob);try{await send({type:'archive:download',url,filename:filename(extOf(mode)),saveAs:cfg().saveAs});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}}
+    assertCurrent();const url=URL.createObjectURL(blob);try{await send({type:'archive:download',url,filename:filename(switchableTheme?'light-dark.html':extOf(mode)),saveAs:cfg().saveAs});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}}
     const list=items=>items.filter(Boolean).join(t('list.sep')),notes=result.warnings.length;lastWarn='';
     if(mode==='html'){done=true;const h=result.htmlStats;
-      const text=t('status.htmlDone',cfg().htmlForm==='single'?t('side.htmlSingle'):t('set.htmlForm.folder'),seconds(performance.now()-started),list([t('count.liveCards',h.cards),t('count.apps',h.appBlocks),t('count.maps',h.maps),t('count.assetFiles',h.assets)]))+(notes?`\n${t('status.moreNotesHtml',notes)}`:'');
+      const text=t('status.htmlDone',switchableTheme?t('kind.htmlTheme.side'):cfg().htmlForm==='single'?t('side.htmlSingle'):t('set.htmlForm.folder'),seconds(performance.now()-started),list([t('count.liveCards',h.cards),t('count.apps',h.appBlocks),t('count.maps',h.maps),t('count.assetFiles',h.assets)]))+(notes?`\n${t('status.moreNotesHtml',notes)}`:'');
       if(notes)lastWarn=text;$('status').textContent=text;return;}
     const n=kind=>result.assets.filter(a=>a.kind===kind).length;
     const saved=list([t('count.images',n('original-image')),cfg().uiFolder&&t('count.uiData',n('ui-data')),t('count.cardImages',n('card-image')),t('count.apps',n('appblock'))+(n('appblock-preview')?t('count.previews',n('appblock-preview')):''),n('code-file')&&t('count.codeFiles',n('code-file')),n('attachment')&&t('count.attachments',n('attachment')),n('data-table')&&t('count.dataTables',n('data-table'))]);

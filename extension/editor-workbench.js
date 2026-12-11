@@ -217,7 +217,7 @@
     host.className=root.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'';
     const shadow=host.attachShadow({mode:'open'});
     const modeButton=(mode,key,icon)=>'<button class="btn icon" data-action="mode-'+mode+'" title="'+esc(t(key))+'" aria-label="'+esc(t(key))+'"'+(mode==='closed'?'':' aria-pressed="false"')+'>'+icon+'</button>';
-    const exportKinds=[['md',t('editor.export.md')],['zip',t('editor.export.zip')],['html',t('editor.export.html')],['pdf',t('editor.export.pdf')],['obsidian',t('editor.export.obsidian')]];
+    const exportKinds=[['md',t('editor.export.md')],['zip',t('editor.export.zip')],['html',t('editor.export.html')],['html-theme',t('kind.htmlTheme.side')],['pdf',t('editor.export.pdf')],['obsidian',t('editor.export.obsidian')]];
     shadow.innerHTML='<style>'+CSS+'</style>'+
       '<button class="btn reopen" id="reopen" data-action="mode-split" hidden>'+esc(t('editor.workspaceReopen'))+'</button>'+
       '<div class="shell"><div class="separator" id="workspace-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="'+esc(t('editor.workspaceResize'))+'" aria-valuemin="30" aria-valuemax="76"></div><header class="top">'+

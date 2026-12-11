@@ -133,7 +133,7 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   const out = new Map();
   for (const f of files) out.set(f.name, /\.(md|json|html|txt|csv)$/.test(f.name) ? await read(f.data) : f.data);
   const manifest = out.has('manifest.json') ? JSON.parse(out.get('manifest.json')) : {};
-  const page = html === 'single' ? (blobs.length ? await read(blobs.at(-1)) : '') : out.get('conversation.html') || '';
+  const page = html === 'single'||mode==='html-theme' ? (blobs.length ? await read(blobs.at(-1)) : '') : out.get('conversation.html') || '';
   const saved = {learningLink:w.localStorage.getItem('chatExport.learningLink'), learningAsk:w.localStorage.getItem('chatExport.learningAsk')};
   // The amber card left after the export (pictures missed in a background tab), if any.
   const warned = w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('.nt.warn')?.textContent || null;
