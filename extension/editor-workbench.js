@@ -906,10 +906,12 @@
         if(!item?.dil||block?.kind!=='card'||!Array.isArray(data.path)||data.path.some(value=>!Number.isInteger(value)||value<0))return;
         if(!typingBefore)typingBefore=snapshot(current);
         item.dil.visualEdits=Array.isArray(item.dil.visualEdits)?item.dil.visualEdits:[];
-        const type=data.arrow===true?'set-arrow-text':'set-text-node';
-        let op=[...item.dil.visualEdits].reverse().find(value=>value?.type===type&&JSON.stringify(value.path)===JSON.stringify(data.path));
+        const field=data.field&&typeof data.field.nodeType==='string'&&Array.isArray(data.field.keys)?cloneData(data.field):undefined;
+        const type=field?'set-display-prop':data.arrow===true?'set-arrow-text':'set-text-node';
+        const tail=item.dil.visualEdits.at(-1);
+        const op=tail?.type===type&&JSON.stringify(tail.path)===JSON.stringify(data.path)&&JSON.stringify(tail.field)===JSON.stringify(field)?tail:null;
         previewEditing=true;
-        if(op)op.value=String(data.value??'');else item.dil.visualEdits.push({type,path:[...data.path],value:String(data.value??'')});
+        if(op)op.value=String(data.value??'');else item.dil.visualEdits.push({type,path:[...data.path],value:String(data.value??''),...field&&{field}});
         item.editorUiDirty=true;
         if(activeId!==data.id)setActiveMessage(data.id,{scrollList:true,focusPreview:false});
         scrollEditorBlock(data.blockId);

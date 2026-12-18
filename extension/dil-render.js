@@ -156,6 +156,51 @@
     if(typeof edit?.text==='string')out.text=edit.text.slice(0,500);
     return out;
   }
+  const isDisplayText = value=>typeof value==='string'||typeof value==='number'&&Number.isFinite(value);
+  const safeDisplayPath = keys=>Array.isArray(keys)&&keys.length>0&&keys.length<=12&&keys.every(k=>
+    typeof k==='number'?Number.isSafeInteger(k)&&k>=0:typeof k==='string'&&!['__proto__','constructor','prototype'].includes(k)&&!k.startsWith('__'));
+  // Only replace existing data cells or recognized display labels; never edit event bindings or URLs.
+  function applyDisplayProp(target, spec, value){
+    if(target?.type!==spec.nodeType||!safeDisplayPath(spec.keys)||typeof value!=='string')return;
+    const [first,...rest]=spec.keys,p=target.props;
+    if(!p)return;
+    const option=spec.kind==='option-label',series=spec.kind==='series-label';
+    const allowed=isUnknown(target)?propParts(p,textOf(target.children)).entries.some(entry=>JSON.stringify(entry.keys)===JSON.stringify(spec.keys)):
+      ({'input':['placeholder'],'textarea':['placeholder'],'date-picker':['placeholder'],'writing-block':['value'],'code-block':['value'],'math':['value'],'cite':['file','items'],'image':['alt'],'select':['options'],'segmented-control':['options'],'slider':['marks'],'chart':['data','series'],'pie-chart':['data','series']}[target.type]||[]).includes(first);
+    if(!allowed)return;
+    if(!isUnknown(target)){
+      const index=n=>Number.isSafeInteger(n)&&n>=0;
+      if(first==='options'&&(!option||rest.length!==1||!index(rest[0])))return;
+      if(first==='series'&&(!series||rest.length!==1||!index(rest[0])))return;
+      if(first==='data'&&(rest.length!==2||!index(rest[0])||typeof rest[1]!=='string'))return;
+      if(first==='data'){
+        const model=chartModel(p,target.type==='pie-chart');
+        if(rest[1]!==model.xKey&&(!model.series.some(s=>s.dataKey===rest[1])||spec.kind!=='number'))return;
+      }
+      if(['items','marks'].includes(first)&&(rest.length!==2||!index(rest[0])||rest[1]!=='label'))return;
+      if(!['options','series','data','items','marks'].includes(first)&&rest.length)return;
+    }
+    if(option&&first==='options'&&rest.length===1&&Array.isArray(p.options)){
+      const i=rest[0],old=p.options[i];
+      if(old==null)return;
+      p.options[i]=typeof old==='object'?{...old,label:value}:{value:old,label:value};
+      return;
+    }
+    if(series&&first==='series'&&rest.length===1&&Array.isArray(p.series)&&p.series[rest[0]]?.dataKey){
+      p.series[rest[0]]={...p.series[rest[0]],label:value};return;
+    }
+    let owner=p;
+    for(const key of spec.keys.slice(0,-1)){
+      if(!owner||!Object.hasOwn(owner,key))return;
+      owner=owner[key];
+    }
+    const key=spec.keys.at(-1);
+    if(!owner||typeof owner!=='object'||!Object.hasOwn(owner,key)||!isDisplayText(owner[key]))return;
+    if(first==='data'&&spec.kind==='number'){
+      if(!value.trim()||!Number.isFinite(Number(value)))return;
+      owner[key]=Number(value);
+    }else owner[key]=value;
+  }
   // Visual edits are data operations applied after the original program runs.
   function applyVisualEdits(tree, edits) {
     if (!Array.isArray(edits) || !edits.length) return tree;
@@ -201,8 +246,10 @@
         }
         if(!arrow||typeof arrow!=='object'||!(arrowIcon(arrow)||flowArrow(arrow.children)))continue;
         arrow.props={...(arrow.props||{}),...(op.type==='set-arrow-align'?{pagecraftArrowAlign:op.align}:{pagecraftArrowText:String(op.value??'').slice(0,400)})};
+      } else if (op.type==='set-display-prop' && op.field) {
+        applyDisplayProp(target,op.field,op.value);
       } else if (op.type==='set-text-node' && op.path.length) {
-        const p=parentOf(op.path);if(p&&typeof p.parent.children[p.index]==='string')p.parent.children[p.index]=String(op.value??'');
+        const p=parentOf(op.path);if(p&&isDisplayText(p.parent.children[p.index]))p.parent.children[p.index]=String(op.value??'');
       } else if (op.type==='set-text' && target && typeof target==='object' && (!op.expectedType||target.type===op.expectedType)) {
         const children=Array.isArray(target.children)?target.children:[],firstText=children.findIndex(child=>typeof child==='string'),preserved=children.filter(child=>typeof child!=='string'),insertAt=firstText<0?0:children.slice(0,firstText).filter(child=>typeof child!=='string').length,value=String(op.value??'');
         if(value)preserved.splice(insertAt,0,value);target.children=preserved;
@@ -428,8 +475,8 @@
   // A slider's tick labels (marks:[{value, label}]) with their place along the track, 0–100.
   const sliderMarks = p => {
     const min = Number(p.min ?? 0), max = Number(p.max ?? 100);
-    return (Array.isArray(p.marks) ? p.marks : []).filter(m => m && typeof m === 'object' && Number.isFinite(Number(m.value)) && m.label != null && String(m.label).trim())
-      .map(m => ({label:String(m.label), pct:max > min ? Math.max(0, Math.min(100, (Number(m.value) - min) / (max - min) * 100)) : 0}));
+    return (Array.isArray(p.marks) ? p.marks : []).map((m,index)=>({m,index})).filter(({m}) => m && typeof m === 'object' && Number.isFinite(Number(m.value)) && m.label != null && String(m.label).trim())
+      .map(({m,index}) => ({index,label:String(m.label), pct:max > min ? Math.max(0, Math.min(100, (Number(m.value) - min) / (max - min) * 100)) : 0}));
   };
   // A button's classes. ChatGPT draws a button with no size at its large size (36px tall), and an
   // outline or ghost button with a secondary color as grey text; block makes it full width.
@@ -437,7 +484,7 @@
     const cls = s => String(s).replace(/[^\w-]/g, ''), outline = p.variant === 'outline' || p.variant === 'ghost';
     return `btn btn-${cls(p.size || 'lg')} btn-${cls(outline ? p.variant : p.color || 'primary')}${outline && p.color ? ` btn-tone-${cls(p.color)}` : ''}${p.block ? ' btn-block' : ''}${p.disabled ? ' btn-disabled' : ''}`;
   };
-  const marksHtml = p =>{const marks = sliderMarks(p);return marks.length ? `<div class="slider-marks">${marks.map(m => `<span style="left:${m.pct.toFixed(2)}%;transform:${m.pct <= 0 ? 'none' : m.pct >= 100 ? 'translateX(-100%)' : 'translateX(-50%)'}">${escapeHtml(m.label)}</span>`).join('')}</div>` : '';};
+  const marksHtml = (p,prop) =>{const marks = sliderMarks(p);return marks.length ? `<div class="slider-marks">${marks.map(m => `<span style="left:${m.pct.toFixed(2)}%;transform:${m.pct <= 0 ? 'none' : m.pct >= 100 ? 'translateX(-100%)' : 'translateX(-50%)'}">${prop?prop(m.label,['marks',m.index,'label']):escapeHtml(m.label)}</span>`).join('')}</div>` : '';};
   // A date picker's value: "2026-11-24", or a range ({start, end} or [from, to]); else its placeholder.
   const dateText = (value, placeholder) => {
     const one = v => typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
@@ -462,28 +509,31 @@
   const NOT_TEXT_PROPS = new Set(['key','id','className','style','href','url','src','link','image','icon','d','points','transform','viewBox','font','fontFamily','shadow','border','gradient','filter','animation','transition','__bind','__on']);
   const notWords = s => /^[a-z][\w+.-]*:\/\/|^(?:#|rgba?\(|hsla?\(|var\(|calc\(|linear-gradient)|\b\d+(?:\.\d+)?(?:px|em|rem|vh|vw|deg|ms)\b|^[\w.-]*$/i.test(s);
   // {line, lists}: single values for one line, and arrays (items, tags, steps) as lists.
-  function propParts(props, shown = '') {
+  function propParts(props, shown = '', depth = 0) {
     const p = props || {}, line = [], lists = [], seen = [String(shown)];
     const number = s => /^[-+]?\d[\d.,\s]*%?$/.test(s);
-    // strict: only text that reads as words; loose: words or a number.
     const word = (v, mode) => {
       if (typeof v === 'number') return Number.isFinite(v) && mode !== 'strict' ? String(v) : '';
       const s = typeof v === 'string' ? v.trim() : '';
       return s && (!mode || !notWords(s) || (mode === 'loose' && number(s))) ? s : '';
     };
-    const item = v => v && typeof v === 'object' && !Array.isArray(v) ? propParts(v).line.join(' · ') : word(v, 'strict');
+    const field=(value,keys)=>({text:value,parts:[{text:value,keys}]});
+    const nested=(v,keys)=> {
+      const parts=(depth<10?propParts(v,'',depth+1).lineFields:[]).flatMap(e=>e.parts).map(e=>({...e,keys:[...keys,...e.keys]}));
+      return {text:parts.map(e=>e.text).join(' · '),parts};
+    };
+    const item=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)?nested(v,keys):field(word(v,'strict'),keys);
     const keys = [...TEXT_PROPS.filter(k => k in p), ...Object.keys(p).filter(k => !TEXT_PROPS.includes(k) && !NOT_TEXT_PROPS.has(k))];
     for (const k of keys) {
       const v = p[k];
-      if (Array.isArray(v)) {const items = v.map(item).filter(Boolean);if (items.length) lists.push(items);continue;}
-      // A nested object with words of its own ({title, value}) reads as one more value.
-      const w = v && typeof v === 'object' ? (TEXT_PROPS.some(t => t in v) ? propParts(v).line.join(' · ') : '') : word(v, LOOSE_PROPS.includes(k) ? 'loose' : TEXT_PROPS.includes(k) ? '' : 'strict');
-      if (w) line.push(w);
+      if (Array.isArray(v)) {const items = v.map((v,i)=>item(v,[k,i])).filter(e=>e.text);if (items.length) lists.push(items);continue;}
+      const e=v&&typeof v==='object'?(TEXT_PROPS.some(t=>t in v)?nested(v,[k]):null):field(word(v,LOOSE_PROPS.includes(k)?'loose':TEXT_PROPS.includes(k)?'':'strict'),[k]);
+      if(e?.text)line.push(e);
     }
-    // Text the children already show, or another value already holds ("1" next to "A. 1 倍"), is not repeated.
-    const all = [...line, ...lists.flat()];
-    const keep = (w, i, arr) => !seen.some(s => s.includes(w)) && arr.indexOf(w) === i && !all.some(o => o !== w && o.includes(w));
-    return {line:line.filter(keep), lists:lists.map(l => l.filter((w, i, arr) => arr.indexOf(w) === i)).filter(l => l.length)};
+    const all=[...line,...lists.flat()];
+    const lineFields=line.filter((e,i)=>!seen.some(s=>s.includes(e.text))&&line.findIndex(a=>a.text===e.text)===i&&!all.some(a=>a.text!==e.text&&a.text.includes(e.text)));
+    const listFields=lists.map(l=>l.filter((e,i)=>l.findIndex(a=>a.text===e.text)===i)).filter(l=>l.length);
+    return {line:lineFields.map(e=>e.text),lists:listFields.map(l=>l.map(e=>e.text)),lineFields,listFields,entries:[...lineFields,...listFields.flat()].flatMap(e=>e.parts)};
   }
   // An option of a kind this renderer does not know, in a radio group, is written and drawn as a
   // radio: its value is the selection key, not text, and its other words come before its children.
@@ -1087,17 +1137,34 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
       return '<div class="flow-arrow pc-arrow '+extra+'" style="text-align:'+align+'">'+body+controls+'</div>';
     }
     function arrowWrapper(kids){const a=Array.isArray(kids)?kids:[];return a.some(k=>typeof k==='string'?k.trim():(k?.type==='icon'||k?.type==='Fragment'))&&flowArrow(a);}
+    const editSpan=(text,path,{interactive=false,field}={})=>{
+      const body=escapeHtml(text??'');
+      if(!opts.editorPreview||(field&&!safeDisplayPath(field.keys)))return body;
+      return '<span class="dil-editor-text" tabindex="0" data-dil-text-path="'+escapeHtml(JSON.stringify(path))+'"'+
+        (field?' data-dil-text-field="'+escapeHtml(JSON.stringify(field))+'"':'')+
+        (interactive?' data-dil-interactive-text="1" title="'+escapeHtml(opts.textEditHint&&opts.textEditHint!=='dil.editInteractive'?opts.textEditHint:'Alt + click / Enter to edit text')+'"':'')+'>'+body+'</span>';
+    };
     function walk(node, ctx = {}) {
       const path=Array.isArray(ctx.path)?ctx.path:(Array.isArray(opts.pathPrefix)?opts.pathPrefix:[]);
       if (node == null || node === false || node === true) return '';
       if (typeof node !== 'object') {
         const value=escapeHtml(node);
         if(typeof node==='string'&&arrowText(node)&&!ctx.inline&&!ctx.inRow&&!ctx.svg&&!ctx.interactive)return arrowMarkup(arrowField(node,path),{},path);
-        return opts.editorPreview && !ctx.svg && !ctx.interactive && typeof node==='string' ? '<span class="dil-editor-text" data-dil-text-path="'+escapeHtml(JSON.stringify(path))+'">'+value+'</span>' : value;
+        return !ctx.svg&&isDisplayText(node)&&String(node).trim()?editSpan(node,path,{interactive:ctx.interactive}):value;
       }
       if (Array.isArray(node)) return node.map((n,index) => walk(n,{...ctx,path:[...path,index]})).join('');
-      if (node.type === 'radio-group' && !ctx.svg && (node.children || []).some(isUnknown)) node = {...node, children:node.children.map(asRadio)};
-      const p = node.props || {}, interactive=!!ctx.interactive||['button','pressable','checkbox','radio-group','radio','slider','segmented-control','select','input','textarea','date-picker','form'].includes(node.type)||!!(p.__on&&Object.keys(p.__on).length), kids = (c = ctx) => walk(node.children,{...c,path,interactive}), inline = () => walk(node.children,{...ctx,path,inline:true,interactive});
+      if(ctx.radio!==undefined&&isUnknown(node)){
+        const radio=asRadio(node),original=node,props=radio.props||{},sel=String(props.value)===ctx.radio;
+        const fields=propParts(Object.fromEntries(Object.entries(original.props||{}).filter(([k])=>k!=='value')),textOf(original.children));
+        const words=[...fields.lineFields,...fields.listFields.flat()].flatMap(e=>e.parts).map(e=>editSpan(e.text,path,{interactive:true,field:{nodeType:original.type,keys:e.keys,kind:'interactive'}})).join(' · ');
+        const children=walk(original.children,{...ctx,radio:undefined,path,interactive:true,inline:true});
+        const liveAttrs=live?' role="radio" tabindex="0" aria-checked="'+sel+'"'+(ctx.radioOn||'')+' data-value="'+json(props.value)+'"':'';
+        return '<div class="cb'+(live?' rb-live':'')+'"'+liveAttrs+'><span class="rb'+(sel?' on':'')+'">'+(sel?'<span class="rb-dot"></span>':'')+'</span><span>'+words+(words&&children?' · ':'')+children+'</span></div>';
+      }
+      const p = node.props || {};
+      const prop=(value,keys,kind)=>editSpan(value,path,{field:{nodeType:node.type,keys,kind},interactive:kind==='interactive'});
+      const editableValue=(value,key='value')=>Object.hasOwn(p,key)&&isDisplayText(p[key])?prop(value,[key]):escapeHtml(value);
+      const interactive=!!ctx.interactive||['button','pressable','checkbox','radio-group','radio','slider','segmented-control','select','input','textarea','date-picker','form'].includes(node.type)||(node.type==='link'&&!!safeUrl(p.href||p.url))||!!(p.__on&&Object.keys(p.__on).length), kids = (c = ctx) => walk(node.children,{...c,path,interactive}), inline = () => walk(node.children,{...ctx,path,inline:true,interactive});
       if (ctx.svg) {
         if (!SVG_TAGS.has(node.type)) return kids();
         const keepHidden=ctx.svgDefinition||['defs','marker','linearGradient','radialGradient','clipPath','pattern','mask','filter'].includes(node.type)||Object.entries(p).some(([k,v])=>/^(clipPath|clip-path|mask|filter)$/.test(k)&&/url\(/i.test(String(v)));
@@ -1143,7 +1210,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         return '<'+tag+annotate+attrs+'>';
       });
       function renderKnown(){
-      if (live) {const out = live(node, p, ctx, kids, inline);if (out !== undefined) return out;}
+      if (live) {const out = live(node, p, ctx, kids, inline, prop);if (out !== undefined) return out;}
       switch (node.type) {
         case 'svg': return `<svg${svgAttrs(p, true, !!live)}>${kids({svg:true,svgDefinition:false})}</svg>`;
         case 'bold': return `<strong>${inline()}</strong>`;
@@ -1167,8 +1234,8 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         // A clickable panel (a folding section's header) is a box; direction:"row" keeps its title and chevron on one line.
         case 'pressable': return `<div class="box${p.direction === 'row' ? ' dir-row' : ''}"${style(p)}>${kids({...ctx, inline:false})}</div>`;
         case 'favicon': return '';
-        case 'cite': if (p.file) return `<span class="cite">${escapeHtml(p.file)}</span>`;return (Array.isArray(p.items) ? p.items : []).slice(0, 1).map(i => `<span class="cite">${escapeHtml(i.label)}${p.items.length > 1 ? ` +${p.items.length - 1}` : ''}</span>`).join('');
-        case 'writing-block': return `<pre class="codeblk">${escapeHtml(String(p.value ?? '').trim())}</pre>`;
+        case 'cite': if (p.file) return `<span class="cite">${editableValue(p.file,'file')}</span>`;return (Array.isArray(p.items) ? p.items : []).slice(0, 1).map(i => `<span class="cite">${escapeHtml(i.label)}${p.items.length > 1 ? ` +${p.items.length - 1}` : ''}</span>`).join('');
+        case 'writing-block': return `<pre class="codeblk">${editableValue(String(p.value ?? '').trim())}</pre>`;
         case 'math': return p.block ? `<div class="math math-block">${texHtml(p.value ?? '')}</div>` : `<span class="math">${texHtml(p.value ?? '')}${inline()}</span>`;
         case 'title': return `<div class="${textClasses(p, 'title')}"${textStyle(p)}>${inline()}</div>`;
         case 'text': {const body = p.highlight ? `<mark>${inline()}</mark>` : inline();if(!ctx.inline&&!ctx.inRow&&!p.inline&&!interactive&&flowArrow(node.children))return arrowMarkup(arrowField(p.pagecraftArrowText??flowArrow(node.children),path),p,path,textClasses(p,'t'));return ctx.inline || p.inline ? `<span class="${textClasses(p, 't')}"${textStyle(p)}>${body}</span>` : `<p class="${textClasses(p, 't')}"${textStyle(p)}>${body}</p>`;}
@@ -1178,7 +1245,7 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         case 'radio': {const on = ctx.radio !== undefined && String(p.value) === ctx.radio;return `<div class="cb"><span class="rb${on ? ' on' : ''}">${on ? '<span class="rb-dot"></span>' : ''}</span><span>${inline()}</span></div>`;}
         case 'divider': return '<hr class="hr"/>';
         case 'code-block': {
-          const entry=cardDiagramEntry(node),value=String(p.pagecraftDiagram?.source??p.value??textOf(node.children)).replace(/^\n+|\n+$/g,''),code='<pre class="codeblk"><code>'+escapeHtml(value)+'</code></pre>';
+          const entry=cardDiagramEntry(node),value=String(p.pagecraftDiagram?.source??p.value??textOf(node.children)).replace(/^\n+|\n+$/g,''),code='<pre class="codeblk"><code>'+(entry?escapeHtml(value):editableValue(value))+'</code></pre>';
           const url=entry&&opts.diagram?.(entry.key);
           if(typeof url!=='string'||!url.startsWith('data:image/svg+xml;charset=utf-8,'))return code;
           const img=opts.diagramSource===false?'<img class="dil-diagram-image" alt="Mermaid" src="'+escapeHtml(url)+'"/>':diagramViewport(url,opts.diagramFitLabel,opts.diagramThemes?.(entry.key),opts.switchableTheme?entry.key:null);
@@ -1247,11 +1314,11 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
           if (!isUnknown(node)) return ctx.inline || inlineTypes.has(node.type) ? inline() : `<div>${kids({...ctx, table:null})}</div>`;
           // A component this renderer does not know: its text props, then its children, so no word is lost.
           // In a table it stands for a row (its cells, or itself in one cell) or a cell.
-          const {line, lists} = propParts(p, textOf(node.children)), sep = ' · ';
-          if (ctx.table === 'rows') return (node.children || []).some(c => c?.type === 'table-cell') ? `<tr>${kids({...ctx, table:'cells'})}</tr>` : `<tr><td>${escapeHtml([...line, ...lists.flat()].join(sep))}${kids({...ctx, table:null})}</td></tr>`;
-          if (ctx.table === 'cells') return `<td>${escapeHtml([...line, ...lists.flat()].join(sep))}${kids({...ctx, table:null})}</td>`;
-          if (ctx.inline) {const words = [...line, ...lists.flat()].join(sep), rest = inline();return escapeHtml(words) + (words && rest ? sep : '') + rest;}
-          const head = (line.length ? `<p class="t">${escapeHtml(line.join(sep))}</p>` : '') + lists.map(l => `<ul class="lst">${l.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`).join('');
+          const {lineFields, listFields} = propParts(p, textOf(node.children)), sep = ' · ',field=e=>e.parts.map(part=>prop(part.text,part.keys)).join(sep),words=[...lineFields,...listFields.flat()].map(field).join(sep);
+          if (ctx.table === 'rows') return (node.children || []).some(c => c?.type === 'table-cell') ? `<tr>${kids({...ctx, table:'cells'})}</tr>` : `<tr><td>${words}${kids({...ctx, table:null})}</td></tr>`;
+          if (ctx.table === 'cells') return `<td>${words}${kids({...ctx, table:null})}</td>`;
+          if (ctx.inline) {const rest = inline();return words + (words && rest ? sep : '') + rest;}
+          const head = (lineFields.length ? `<p class="t">${lineFields.map(field).join(sep)}</p>` : '') + listFields.map(l => `<ul class="lst">${l.map(x => `<li>${field(x)}</li>`).join('')}</ul>`).join('');
           return `<div class="dil-unknown"${style(p)}>${head}${kids({...ctx, table:null})}</div>`;
         }
       }
@@ -1270,19 +1337,25 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
     const on = (p, name) => p.__on && Number.isInteger(p.__on[name]) ? ` data-on="${p.__on[name]}"` : '';
     const anchor = (url, body, cls = '') => `<a${cls ? ` class="${cls}"` : ''} href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${body}</a>`;
     const valueOf = o => o && typeof o === 'object' ? o.value : o;
-    return (node, p, ctx, kids, inline) => {
+    return (node, p, ctx, kids, inline, prop) => {
+      const helper=(label,body)=>opts.editorPreview&&body?' <details class="pc-edit-fields"><summary>'+escapeHtml(label)+'</summary>'+body+'</details>':'';
+      const heading=()=>t('dil.editFields')==='dil.editFields'?'Edit fields':t('dil.editFields');
+      const option=(o,i)=>prop(optionLabel([o],valueOf(o)),['options',i],'option-label');
+      const options=()=>Array.isArray(p.options)?p.options.map((o,i)=>'<li>'+option(o,i)+'</li>').join(''):'';
+      const inputFields=()=>Object.hasOwn(p,'placeholder')&&isDisplayText(p.placeholder)?helper(heading(),prop(p.placeholder,['placeholder'])):'';
       switch (node.type) {
         case 'link': {const url = safeUrl(p.href || p.url);return url ? anchor(url, inline(), 'link') : inline();}
         case 'cite': {
           if (p.file) return undefined;
           const items = (Array.isArray(p.items) ? p.items : []).filter(i => safeUrl(i?.url));
           if (!items.length) return '';
-          const one = i => anchor(safeUrl(i.url), escapeHtml(i.label));
+          const one = i => anchor(safeUrl(i.url),prop(i.label,['items',p.items.indexOf(i),'label'],'interactive'));
           return `<span class="cite">${one(items[0])}${items.length > 1 ? `<span class="cite-more"> +${items.length - 1}<span class="cite-list">${items.slice(1).map(one).join('')}</span></span>` : ''}</span>`;
         }
         case 'math': {
           const tex = String(p.value ?? textOf(node.children)), out = opts.math?.(tex, !!p.block);
-          return typeof out === 'string' ? (p.block ? `<div class="math-block">${out}</div>` : out) : undefined;
+          if(typeof out!=='string')return undefined;
+          return (p.block?`<div class="math-block">${out}</div>`:out)+(isDisplayText(p.value)?helper(heading(),prop(p.value,['value'])):'');
         }
         case 'image': {
           const src = p.src && opts.image?.(p.src);
@@ -1290,14 +1363,14 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
           const sized = /^\d+(\.\d+)?px$/.test(String(p.width)), width = sized ? String(p.width) : '180px', [rw, rh] = String(p.ratio || '4:3').split(':').map(Number);
           const height = rw > 0 && rh > 0 ? `${Math.round(parseFloat(width) * rh / rw)}px` : '135px', alt = escapeHtml(String(p.alt || ''));
           const img = !sized && !p.ratio ? `<img class="img-real img-whole" alt="${alt}" src="${escapeHtml(src)}"/>` : `<img class="img-real" alt="${alt}" src="${escapeHtml(src)}" style="width:${width};height:${height}"/>`;
-          return safeUrl(p.href) ? anchor(safeUrl(p.href), img, 'img-link') : img;
+          return (safeUrl(p.href) ? anchor(safeUrl(p.href), img, 'img-link') : img)+(p.alt?helper(heading(),prop(p.alt,['alt'])):'');
         }
         case 'slider': {
           const min = Number(p.min ?? 0), max = Number(p.max ?? 100), step = Number(p.step) > 0 ? Number(p.step) : 1, value = Number(p.value ?? min);
-          return `<input type="range" class="slider-input" min="${min}" max="${max}" step="${step}" value="${Number.isFinite(value) ? value : min}"${on(p, 'onChange')} aria-label="${escapeHtml(t('dil.sliderLabel'))}"/>${marksHtml(p)}`;
+          return `<input type="range" class="slider-input" min="${min}" max="${max}" step="${step}" value="${Number.isFinite(value) ? value : min}"${on(p, 'onChange')} aria-label="${escapeHtml(t('dil.sliderLabel'))}"/>${marksHtml(p,prop)}`;
         }
-        case 'segmented-control': return `<div class="seg${p.block ? ' seg-block' : ''}" role="tablist">${(Array.isArray(p.options) ? p.options : []).map(o => {const v = valueOf(o), sel = v === p.value;return `<button type="button" class="seg-opt${sel ? ' on' : ''}" role="tab" aria-selected="${sel}"${on(p, 'onChange')} data-value="${json(v)}">${escapeHtml(optionLabel([o], v))}</button>`;}).join('')}</div>`;
-        case 'select': return `<select class="select-input${p.block ? ' select-block' : ''}"${on(p, 'onChange')}>${(Array.isArray(p.options) ? p.options : []).map(o => {const v = valueOf(o);return `<option data-value="${json(v)}"${v === p.value ? ' selected=""' : ''}>${escapeHtml(optionLabel([o], v))}</option>`;}).join('')}</select>`;
+        case 'segmented-control': return `<div class="seg${p.block ? ' seg-block' : ''}" role="tablist">${(Array.isArray(p.options) ? p.options : []).map(o => {const v = valueOf(o), sel = v === p.value;return `<button type="button" class="seg-opt${sel ? ' on' : ''}" role="tab" aria-selected="${sel}"${on(p, 'onChange')} data-value="${json(v)}">${escapeHtml(optionLabel([o], v))}</button>`;}).join('')}</div>`+helper(heading(),opts.editorPreview&&p.options?.length?'<ul>'+options()+'</ul>':'');
+        case 'select': return `<select class="select-input${p.block ? ' select-block' : ''}"${on(p, 'onChange')}>${(Array.isArray(p.options) ? p.options : []).map(o => {const v = valueOf(o);return `<option data-value="${json(v)}"${v === p.value ? ' selected=""' : ''}>${escapeHtml(optionLabel([o], v))}</option>`;}).join('')}</select>`+helper(heading(),opts.editorPreview&&p.options?.length?'<ul>'+options()+'</ul>':'');
         case 'checkbox': return `<div class="cb cb-live" role="checkbox" tabindex="0" aria-checked="${!!p.checked}"${on(p, 'onChange')} data-value="${json(!p.checked)}"><span class="cb-box${p.checked ? ' on' : ''}">${p.checked ? '✓' : ''}</span><span>${inline()}</span></div>`;
         case 'radio-group': return `<div class="radios${p.direction === 'row' ? ' dir-row' : ''}" role="radiogroup">${kids({...ctx, radio:String(p.value ?? ''), radioOn:on(p, 'onChange')})}</div>`;
         case 'radio': {const sel = ctx.radio !== undefined && String(p.value) === ctx.radio;return `<div class="cb rb-live" role="radio" tabindex="0" aria-checked="${sel}"${ctx.radioOn || ''} data-value="${json(p.value)}"><span class="rb${sel ? ' on' : ''}">${sel ? '<span class="rb-dot"></span>' : ''}</span><span>${inline()}</span></div>`;}
@@ -1307,8 +1380,8 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         // directly, from a submit button or Enter in one of its inputs.
         case 'form': {const sub = p.__on && Number.isInteger(p.__on.onSubmit) ? ` data-form="${p.__on.onSubmit}"` : '';return `<div class="box${p.direction === 'row' ? ' form-row' : ''}"${sub}${boxStyle(p,true)}>${kids({...ctx, inline:false})}</div>`;}
         case 'pressable': return `<div class="box pressable${p.direction === 'row' ? ' dir-row' : ''}" role="button" tabindex="0"${on(p, 'onClick')}${boxStyle(p,true)}>${kids({...ctx, inline:false})}</div>`;
-        case 'input': return `<input type="text" class="input"${on(p, 'onChange')} value="${escapeHtml(p.value ?? '')}" placeholder="${escapeHtml(p.placeholder ?? '')}"/>`;
-        case 'textarea': return `<textarea class="input input-area"${on(p, 'onChange')} placeholder="${escapeHtml(p.placeholder ?? '')}">${escapeHtml(p.value ?? '')}</textarea>`;
+        case 'input': return `<input type="text" class="input"${on(p, 'onChange')} value="${escapeHtml(p.value ?? '')}" placeholder="${escapeHtml(p.placeholder ?? '')}"/>`+inputFields();
+        case 'textarea': return `<textarea class="input input-area"${on(p, 'onChange')} placeholder="${escapeHtml(p.placeholder ?? '')}">${escapeHtml(p.value ?? '')}</textarea>`+inputFields();
         // One day ("2026-11-24") is a date input that works; a range stays as drawn text.
         case 'date-picker': return p.value == null || p.value === '' || /^\d{4}-\d{2}-\d{2}$/.test(String(p.value)) ? `<input type="date" class="input date-input" value="${escapeHtml(p.value ?? '')}"${on(p, 'onChange')}/>` : undefined;
         case '__chatgptClientDefinedWidget': {const out = opts.widget?.(p.invocationId, p);return typeof out === 'string' && out ? out : undefined;}
@@ -1317,7 +1390,15 @@ ${scope} .dil-root .slider-input::-moz-range-thumb{background:#cbd5e1;border-col
         // The drawn chart shows few of its numbers; the data stays one click away, as in the Markdown table.
         case 'chart': case 'pie-chart': {
           const pie = node.type === 'pie-chart', {rows, xKey, series} = chartModel(p, pie), cells = (tag, values) => `<tr>${values.map(v => `<${tag}>${escapeHtml(v ?? '')}</${tag}>`).join('')}</tr>`;
-          const data = rows.length && series.length ? `<details class="chart-data"><summary>${escapeHtml(t('dil.chartData'))}</summary><table class="tbl"><tbody>${cells('th', [xKey, ...series.map(s => s.label || s.dataKey)])}${rows.map(r => cells('td', [r[xKey], ...series.map(s => `${formatNumber(r[s.dataKey])}${s.valueSuffix || ''}`)])).join('')}</tbody></table></details>` : '';
+          const cell=(tag,body)=>'<'+tag+'>'+body+'</'+tag+'>';
+          const seriesLabel=s=>p.series?.includes(s)?prop(s.label||s.dataKey,['series',p.series.indexOf(s)],'series-label'):escapeHtml(s.label||s.dataKey);
+          const row=r=>{
+            const i=p.data.indexOf(r);
+            const show=(key,text,kind)=>isDisplayText(r[key])?prop(text,['data',i,key],kind):escapeHtml(text);
+            return '<tr>'+cell('td',show(xKey,r[xKey]))+series.map(s=>cell('td',show(s.dataKey,opts.editorPreview?String(r[s.dataKey]??''):formatNumber(r[s.dataKey]),'number')+escapeHtml(s.valueSuffix||''))).join('')+'</tr>';
+          };
+          const table=opts.editorPreview?'<tr>'+cell('th',escapeHtml(xKey??''))+series.map(s=>cell('th',seriesLabel(s))).join('')+'</tr>'+rows.map(row).join(''):cells('th',[xKey,...series.map(s=>s.label||s.dataKey)])+rows.map(r=>cells('td',[r[xKey],...series.map(s=>formatNumber(r[s.dataKey])+(s.valueSuffix||''))])).join('');
+          const data = rows.length && series.length ? `<details class="chart-data"><summary>${escapeHtml(t('dil.chartData'))}</summary><table class="tbl"><tbody>${table}</tbody></table></details>` : '';
           return chartSvg(p, pie) + data;
         }
         default: return undefined;
@@ -1577,8 +1658,10 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         if (!o) return parent.append(n);
         if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.nodeName === 'IFRAME' && o.getAttribute('srcdoc') !== n.getAttribute('srcdoc'))) return parent.replaceChild(n, o);
         if (o.nodeType !== 1) {if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;return;}
+        if(o.classList.contains('editing')&&o.hasAttribute('data-dil-text-path')&&o.ownerDocument.activeElement===o&&
+          o.dataset.dilTextPath===n.dataset.dilTextPath&&o.dataset.dilTextField===n.dataset.dilTextField)return;
         const frame = o.nodeName === 'IFRAME', drawn = o.getAttribute('value');
-        for (const at of [...o.attributes]) if (!n.hasAttribute(at.name) && !(frame && at.name === 'style')) o.removeAttribute(at.name);
+        for (const at of [...o.attributes]) if (!n.hasAttribute(at.name) && !(frame && at.name === 'style') && !(o.nodeName==='DETAILS'&&at.name==='open')) o.removeAttribute(at.name);
         for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value && !(frame && at.name === 'style')) o.setAttribute(at.name, at.value);
         if (frame) return;
         // What the reader is typing is left alone, even when the card shows it otherwise (two decimals,
@@ -1680,7 +1763,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const binds = new Map(), posted = new WeakMap();
     const initialTheme=init.theme;
     const opts = {live:true, switchableTheme:!!init.switchableTheme, diagram:key=>init.diagrams?.[init.theme==='dark'?'dark':'light']?.[key],
-      canEditDiagram:key=>init.editableDiagrams?.includes(key),editorGraphLabel:init.text?.editorGraphEdit,diagramFitLabel:init.text?.diagramFit, editorPreview:!!init.editorPreview, editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, (init.switchableTheme?initialTheme:init.theme) || 'light');}};
+      canEditDiagram:key=>init.editableDiagrams?.includes(key),editorGraphLabel:init.text?.editorGraphEdit,diagramFitLabel:init.text?.diagramFit, editorPreview:!!init.editorPreview, textEditHint:t('dil.editInteractive'), editorRemoveLabel:init.text?.editorRemove, editorArrow:init.text?.editorArrow, pathPrefix:[], image:src => init.images?.[src] || null, math:mathml, widget:(id, p) => {if (!init.blocks?.[id]) return null;binds.set(id, p?.bind);return appBlockFrame(init.blocks[id], id, (init.switchableTheme?initialTheme:init.theme) || 'light');}};
     doc.documentElement.dataset.theme=init.theme==='dark'?'dark':'light';
     const appFrames = () => [...root.querySelectorAll('iframe.ab-frame[data-invocation]')];
     function applyTheme(theme){const value=theme==='dark'?'dark':'light';init.theme=value;doc.documentElement.dataset.theme=value;doc.documentElement.style.colorScheme=value;doc.documentElement.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.backgroundColor=value==='dark'?'#171b22':'';doc.body.style.color=value==='dark'?'#edf0f4':'';style.textContent=cardCss()+'\n'+LIVE_CSS+(value==='dark'?'\n'+DARK_THEME_CSS+presentationDarkCss('html[data-theme="dark"]'):'')+(init.editorPreview?'\n.dil-editor-text{cursor:text;border-radius:2px}.dil-editor-text:hover{outline:1px dashed rgba(95,125,165,.55)}.dil-editor-text[contenteditable]{outline:1px solid #86a9d8;outline-offset:2px;cursor:text;user-select:text}'+listEditCss:'');for(const frame of appFrames())frame.contentWindow?.postMessage({type:'ab:theme',theme:value},'*');}
@@ -1713,7 +1796,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const valueOf = el => {try {return JSON.parse(el?.dataset?.value ?? 'null');} catch {return null;}};
     const submit = form => {const fn = live.handlers[Number(form?.dataset.form)];if (typeof fn === 'function') try {fn();} catch {}};
     root.addEventListener('click', e => {
-      if(e.target.closest?.('.dil-editor-text[contenteditable]'))return;
+      if(e.target.closest?.('.dil-editor-text[contenteditable],.dil-editor-text:not([data-dil-interactive-text])')&&init.editorPreview)return;
       const sub = e.target.closest?.('button[data-submit]');
       if (sub && !sub.disabled) submit(sub.closest('[data-form]'));
       const el = e.target.closest?.('[data-on]');
@@ -2002,9 +2085,40 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         if(edit?.dirty)schedule();
         send({type:'dil:edit-text-blur',path:edit?.path});
       });
-      root.addEventListener('click',e=>{const el=e.target.closest?.('.dil-editor-text[data-dil-text-path]');if(!el||el.closest('[data-dil-edit-list]')||el.isContentEditable||e.button!==0||e.ctrlKey||e.metaKey||e.altKey||win.getSelection()?.toString())return;e.preventDefault();e.stopPropagation();el.setAttribute('contenteditable','plaintext-only');el.classList.add('editing');el.focus();const range=doc.createRange(),selection=win.getSelection();range.selectNodeContents(el);selection?.removeAllRanges();selection?.addRange(range);let path;try{path=JSON.parse(el.dataset.dilTextPath);}catch{return;}send({type:'dil:select-text',path});});
-      root.addEventListener('input',e=>{const el=e.target.closest?.('.dil-editor-text[contenteditable][data-dil-text-path]');if(!el)return;let path;try{path=JSON.parse(el.dataset.dilTextPath);}catch{return;}const arrow=el.hasAttribute('data-dil-arrow-text'),value=el.textContent??'',ops=init.dil.visualEdits||(init.dil.visualEdits=[]),last=ops.at(-1),op={type:arrow?'set-arrow-text':'set-text-node',path,value};if(last?.type===op.type&&JSON.stringify(last.path)===JSON.stringify(path))ops[ops.length-1]=op;else ops.push(op);send({type:'dil:edit-text',path,value,arrow});});
-      root.addEventListener('focusout',e=>{const el=e.target.closest?.('.dil-editor-text[contenteditable][data-dil-text-path]');if(!el)return;let path;try{path=JSON.parse(el.dataset.dilTextPath);}catch{return;}el.removeAttribute('contenteditable');el.classList.remove('editing');size();send({type:'dil:edit-text-blur',path});});
+      const editText=(e,keyboard=false)=>{
+        const el=e.target.closest?.('.dil-editor-text[data-dil-text-path]');
+        if(!el||el.closest('[data-dil-edit-list]'))return;
+        if(el.isContentEditable){if(!keyboard&&el.closest('a,button,[data-on]')){e.preventDefault();e.stopImmediatePropagation();}return;}
+        if(!keyboard&&(e.button!==0||e.ctrlKey||e.metaKey||(!e.altKey&&el.hasAttribute('data-dil-interactive-text'))||(!e.altKey&&win.getSelection()?.toString())))return;
+        let path;try{path=JSON.parse(el.dataset.dilTextPath);}catch{return;}
+        e.preventDefault();e.stopImmediatePropagation();
+        el.setAttribute('contenteditable','plaintext-only');el.classList.add('editing');el.focus();
+        const range=doc.createRange(),selection=win.getSelection();range.selectNodeContents(el);selection?.removeAllRanges();selection?.addRange(range);
+        send({type:'dil:select-text',path});
+      };
+      root.addEventListener('click',e=>editText(e),true);
+      root.addEventListener('keydown',e=>{
+        if(e.key!=='Enter'||e.isComposing)return;
+        const el=e.target.closest?.('.dil-editor-text[data-dil-text-path]');if(!el)return;
+        if(el.isContentEditable&&!el.closest('pre')){e.preventDefault();el.blur();}
+        else if(!el.isContentEditable)editText(e,true);
+      },true);
+      root.addEventListener('input',e=>{
+        const el=e.target.closest?.('.dil-editor-text[contenteditable][data-dil-text-path]');if(!el)return;
+        let path,field;try{path=JSON.parse(el.dataset.dilTextPath);if(el.dataset.dilTextField)field=JSON.parse(el.dataset.dilTextField);}catch{return;}
+        const arrow=el.hasAttribute('data-dil-arrow-text'),value=el.textContent??'';
+        if(field?.kind==='number'&&(!value.trim()||!Number.isFinite(Number(value))))return;
+        const ops=init.dil.visualEdits||(init.dil.visualEdits=[]),last=ops.at(-1),op={type:field?'set-display-prop':arrow?'set-arrow-text':'set-text-node',path,value,...field&&{field}};
+        if(last?.type===op.type&&JSON.stringify(last.path)===JSON.stringify(path)&&JSON.stringify(last.field)===JSON.stringify(field))ops[ops.length-1]=op;else ops.push(op);
+        send({type:'dil:edit-text',path,value,arrow,field});
+      });
+      root.addEventListener('focusout',e=>{
+        const el=e.target.closest?.('.dil-editor-text[contenteditable][data-dil-text-path]');if(!el)return;
+        let path;try{path=JSON.parse(el.dataset.dilTextPath);}catch{return;}
+        el.removeAttribute('contenteditable');el.classList.remove('editing');size();
+        if(el.hasAttribute('data-dil-text-field'))schedule();
+        send({type:'dil:edit-text-blur',path});
+      });
     }
     // Typing that changes nothing the card shows (1. is still 1) draws nothing: then the mark goes at
     // once, so the next drawing (a reset by Enter, say) is not taken for typing.

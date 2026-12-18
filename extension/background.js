@@ -1,5 +1,5 @@
 // The words of its errors, in the language picked in the settings.
-importScripts(...['en', 'zh_CN', 'zh_TW', 'ja', 'ko', 'es', 'pt_BR', 'fr', 'de', 'ru'].map(l => `locales/${l}.js`), 'i18n.js');
+importScripts(...['en', 'zh_CN', 'zh_TW', 'ja', 'ko', 'es', 'pt_BR', 'fr', 'de', 'ru'].map(l => `locales/${l}.js`), 'i18n.js', 'outline-native.js');
 const I18n = globalThis.ChatExportI18n, t = I18n.t;
 const allowed = url => /^https:\/\/(chatgpt\.com|chat\.openai\.com)\//.test(url || '');
 // The panel lives in the page (manifest content_scripts) and the toolbar icon opens popup.html.
@@ -20,6 +20,21 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (!sender.tab || !allowed(sender.url)) return;
   (async () => {
     try {I18n.setLocale((await chrome.storage.local.get('language')).language);} catch {}
+    if (message.type === 'outline:native') {
+      // SPA transitions can leave sender.url on the original document
+      // route. The main-world adapter independently checks the live pathname
+      // and request token before reading or using any list handle.
+      const path = typeof message.path === 'string' ? message.path : '';
+      const chatId = path.match(/^\/(?:[\w-]+\/)*c\/([\w-]+)\/?$/)?.[1];
+      if (sender.frameId !== 0 || !chatId ||
+          !/^[\w-]{1,128}$/.test(message.messageId || '') ||
+          !/^[a-f0-9-]{36}$/.test(message.token || '') || !['probe','jump'].includes(message.action)) return {code:'unsupported'};
+      const target = sender.documentId ? {tabId:sender.tab.id,documentIds:[sender.documentId]} : {tabId:sender.tab.id,frameIds:[0]};
+      const [result] = await chrome.scripting.executeScript({target,world:'MAIN',
+        func:globalThis.pagecraftOutlineNative,args:[{path,chatId,messageId:message.messageId,
+          token:message.token,action:message.action}]});
+      return result?.result || {code:'unsupported'};
+    }
     if (message.type === 'archive:download') {
       if (!message.url?.startsWith('blob:' + new URL(sender.url).origin + '/')) throw Error(t('bg.badDownload'));
       const filename=typeof message.filename==='string' && !/[\\/<>:"|?*\x00-\x1f]/.test(message.filename) && /\.(zip|md|json|html)$/.test(message.filename) ? message.filename : 'conversation-archive.zip';

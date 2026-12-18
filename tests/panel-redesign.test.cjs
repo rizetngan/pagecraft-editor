@@ -288,7 +288,7 @@ test('the toolbar panel and the settings tab are extension pages; the manifest k
   const m=JSON.parse(fs.readFileSync('extension/manifest.json','utf8'));
   assert.equal(m.action.default_popup,'popup.html');assert.equal(m.options_page,'options.html');
   assert.deepEqual(m.content_scripts[0].matches,['https://chatgpt.com/*','https://chat.openai.com/*']);
-  assert.deepEqual(m.content_scripts[0].js.slice(-4),['settings.js','ui-kit.js','resident.js','fast-content.js']);
+  assert.deepEqual(m.content_scripts[0].js.slice(-5),['settings.js','ui-kit.js','resident.js','fast-content.js','conversation-outline.js']);
   assert.equal(m.commands['toggle-sidebar'].suggested_key.default,'Alt+Shift+E');
   for(const f of ['popup.html','options.html']){const html=fs.readFileSync(`extension/${f}`,'utf8');for(const s of ['settings.js','ui-kit.js','panel-page.js'])assert.match(html,new RegExp(`<script src="${s}"></script>`));}
   for(const f of m.content_scripts[0].js)assert.ok(fs.existsSync(`extension/${f}`),f);

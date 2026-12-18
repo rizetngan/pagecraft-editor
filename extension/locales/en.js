@@ -1,6 +1,23 @@
 // English: the base language. Every key is here; another language may leave a key out, and that
 // text then shows in English. {0}, {1} are filled in; {one, other} is picked by the number.
 (globalThis.ChatExportLocales ||= {}).en = {
+  'side.outline.title': "Conversation outline",
+  'side.outline.hide': "Hide outline",
+  'side.outline.search': "Search messages",
+  'side.outline.all': "All",
+  'side.outline.mine': "My prompts",
+  'side.outline.replies': "Replies",
+  'side.outline.noMatch': "No matching messages.",
+  'side.outline.noRows': "No messages in this conversation yet.",
+  'side.outline.loading': "Loading earlier messages…",
+  'side.outline.partial': "Only messages currently loaded by ChatGPT are shown.",
+  'side.outline.refresh': "Refresh outline",
+  'side.outline.finding': "Locating message…",
+  'side.outline.failed': "This message could not be located in the current view.",
+  'side.outline.found': "Located",
+  'side.outline.preview': "View text",
+  'side.outline.previewNote': "Conversation text preview. Original page was not reached.",
+  'side.outline.message': "Message",
   // Export kinds and file names
   'editor.graphEdit': 'Edit diagram',
   'editor.arrowEdit': 'Edit arrow text',
@@ -466,6 +483,8 @@
   'dil.chartEmpty': '[Chart: no data]',
   'dil.chartEmptyHtml': 'Chart (no data)',
   'dil.mermaidSource': 'View source',
+  'dil.editFields': 'Edit fields',
+  'dil.editInteractive': 'Alt + click or Enter to edit text',
   'dil.chartData': 'Chart data',
   'dil.slider': 'Slider: {0} ({1}–{2})',
   'dil.sliderLabel': 'Slider',

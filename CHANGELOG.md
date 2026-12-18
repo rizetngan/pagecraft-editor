@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.14.6 · Reliable jumps in long ChatGPT conversations
+
+- Load older turns in bounded sections until the original question or reply is available, then jump to that exact message.
+- Keep the landing stable when ChatGPT expands history or follows the bottom of the page.
+- Leave internal progress and tool records out of the directory; ordinary questions and replies remain available.
+- No new extension permissions.
+
+## 1.14.1 · Locate the native list in deeply nested project chats
+
+- Find the active turn list from the current app root, including project conversations where mounted message elements are nested too deeply to discover it directly.
+
+## 1.14.0 · Message identity-based outline navigation
+
+- Navigate unmounted turns by exact ID in the native conversation list, not by estimated scroll coordinates. Older pages only load when the known history boundary advances. When the original cannot be reached, offer text preview without claiming a successful jump.
+
+## 1.13.4 · Bound outline retries
+
+- Detect repeating message layouts and stop rather than continuing to seek. Add a Stop button that restores the reading position; repeated clicks on the same pending message do not restart a search.
+
+## 1.13.3 · Stable message jump landing
+
+- Wait for an older message to settle before revealing it. Briefly preserve the exact landing position through late native reflows; manual scrolling immediately takes over.
+
+## 1.13.2 · Load older messages before jumping
+
+- Wait for earlier native conversation pages to arrive, then jump to the exact message. Keep the current tab, draft, and failure recovery.
+
+## 1.13.1 · Instant outline jumps
+
+- Jump directly to the original message. When older turns need to load, intermediate positions are hidden and failed jumps restore the reading position.
+
+## 1.13.0 · 对话目录浮窗 / Conversation outline
+
+- Browse and search prompts and replies in the open ChatGPT conversation, without opening the editor. Select a result to scroll to and briefly highlight the original message.
+- Uses the existing conversation reader on demand for older messages and falls back to loaded turns if unavailable. No new extension permissions.
+
+## 1.12.1 · Intelligent UI text editing
+
+- Edit visible numeric nodes and fallback labels/values in Intelligent UI cards, including fields rendered from structured properties.
+- Edit text inside clickable elements with Alt-click, or focus it and press Enter. A normal click still runs the original action.
+- Edit chart labels and values in Chart data. Use Edit fields beside select/segment controls, input hints and supported formula/image fields. Edits remain in the copy and do not modify the original ChatGPT conversation.
+- Embedded apps retain source editing; text drawn into images or a canvas without a text source is not an inline text field.
+
 ## 1.12.0 · Switchable HTML export
 
 - Export one HTML file with a light/dark switch from either ChatGPT export menu. The starting theme follows the current draft, and switching keeps the current card and diagram state. Existing formats are unchanged.

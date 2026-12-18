@@ -19,6 +19,8 @@
 - **Local HTML:** Edit source-backed content in the original tab. Format text and links, move blocks, insert rows or tables, paste spreadsheet data, replace or resize images, find and replace, and undo or redo. Save an edited copy without overwriting the original.
 - **ChatGPT:** Choose messages and export directly, or edit the preview first. Export HTML, Markdown, asset ZIPs, PDF via print, or to Obsidian. Supported interactive cards can remain interactive in HTML; other native demos may use screenshots or links.
 
+- **ChatGPT conversation outline:** Search this conversation or filter prompts and replies. Select an entry to jump to and highlight the original message without opening the editor.
+
 ## Installation
 
 Download the release ZIP, extract it, turn on Developer mode in `chrome://extensions` or `edge://extensions`, then load the folder that contains `manifest.json`. Enable **Allow access to file URLs** only if you want local HTML editing. Open the HTML file in the browser and select **Edit current HTML** from the toolbar popup. Start with the [public sample](examples/market-notes.html) if useful.
