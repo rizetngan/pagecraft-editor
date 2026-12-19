@@ -45,10 +45,15 @@ PageCraft 由 [rizetngan](https://github.com/rizetngan) 维护，基于 [letheli
 
 ## 下载安装
 
-1. 打开 [Releases](https://github.com/rizetngan/pagecraft-editor/releases/latest)，下载 **pagecraft-editor-版本号.zip** 并解压。
-2. Chrome 打开 `chrome://extensions`，Edge 打开 `edge://extensions`，开启「开发者模式」。
-3. 选择「加载已解压的扩展程序」。选解压后**直接含有 `manifest.json`** 的文件夹；从源码 ZIP 安装则选其中的 `extension`。
-4. 要编辑本地文件，在扩展详情中开启「允许访问文件网址」。从旧验收版升级时先停用旧实例；在原安装目录替换并重新加载可延续同一扩展实例。
+**推荐：直接拖入 ZIP（不用手动解压）**
+
+1. 打开 [Releases](https://github.com/rizetngan/pagecraft-editor/releases/latest)，下载 Assets 下的 **pagecraft-editor-版本号.zip**。不要下载 GitHub 自动生成的 `Source code (zip)`。
+2. 在桌面 Chrome 打开 `chrome://extensions`，开启「开发者模式」。
+3. 从文件管理器把整个 ZIP 拖到扩展管理页的空白处。浏览器会自动解压并加载，安装完成后列表里会出现 PageCraft Editor。
+
+**备用：解压后加载。** 如果浏览器不接受拖入 ZIP，先解压，再在扩展页选择「加载已解压的扩展程序」，选直接含有 `manifest.json` 的文件夹。Edge 的扩展页是 `edge://extensions`；从源码安装则选仓库里的 `extension` 文件夹。
+
+要编辑本地 HTML，在扩展详情中开启「允许访问文件网址」。如果旧版已保存草稿或设置，先不要卸载：拖装可能会新增一个实例，从原安装目录替换并重新加载可延续原来的扩展实例。
 
 ## 使用方法
 
