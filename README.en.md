@@ -23,7 +23,7 @@
 
 ## Installation
 
-Download the release ZIP, extract it, turn on Developer mode in `chrome://extensions` or `edge://extensions`, then load the folder that contains `manifest.json`. Enable **Allow access to file URLs** only if you want local HTML editing. Open the HTML file in the browser and select **Edit current HTML** from the toolbar popup. Start with the [public sample](examples/market-notes.html) if useful.
+Download `pagecraft-editor-<version>.zip` from the release assets, not GitHub’s Source code ZIP. In desktop Chrome, open `chrome://extensions`, enable Developer mode, and drag the ZIP from your file manager onto the page. Chrome extracts it for you. If the browser does not accept the drop, extract the ZIP and use **Load unpacked** on the folder containing `manifest.json` (in Edge, open `edge://extensions`). If you already have saved drafts, keep your old extension instance until you have backed them up. Enable **Allow access to file URLs** only if you want local HTML editing. Open the HTML file in the browser and select **Edit current HTML** from the toolbar popup. Start with the [public sample](examples/market-notes.html) if useful.
 
 Desktop Chrome/Edge only. Script-generated content without a writable source mapping, protected page controls, and complex table structures are not rewritten. See the [privacy policy](PRIVACY.md) and [export formats](docs/export-formats.md).
 
