@@ -8,6 +8,7 @@
   'side.outline.replies': "GPT 回覆",
   'side.outline.noMatch': "沒有符合的訊息。",
   'side.outline.noRows': "目前對話還沒有可定位的訊息。",
+  'side.outline.scrollMore': "向下捲動查看更多",
   'side.outline.loading': "正在讀取更早的訊息…",
   'side.outline.partial': "目前只顯示 ChatGPT 已載入的訊息。",
   'side.outline.refresh': "重新整理目錄",

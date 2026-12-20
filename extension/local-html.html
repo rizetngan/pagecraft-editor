@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PageCraft Editor</title><link rel="stylesheet" href="local-html.css"></head>
 <body>
 <header class="top">
-  <div class="mark" aria-hidden="true">✎</div><div class="document"><strong id="fileName">PageCraft Editor</strong><span id="docMeta">Offline workspace</span></div>
+  <div class="mark" aria-hidden="true">✎</div><div class="document"><div class="document-name" id="documentName"><strong id="fileName">PageCraft Editor</strong></div><span id="docMeta">Offline workspace</span></div>
   <div class="actions">
     <span id="status" role="status" aria-live="polite"></span>
     <button id="open">Open HTML</button>
@@ -17,6 +17,7 @@
     </div>
   </div>
 </header>
+<nav id="narrowMode" aria-label="View mode" hidden><button id="viewPreview" type="button" aria-pressed="true" aria-controls="canvas">Preview</button><button id="viewEdit" type="button" aria-pressed="false" aria-controls="toolsPane">Edit</button></nav>
 <div id="recovery" class="recovery" hidden><span id="recoveryText"></span><button id="restore">Restore draft</button><button id="startFresh">Start fresh</button></div>
 <input type="file" id="file" accept=".html,.htm,text/html" hidden><input type="file" id="imageFile" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
 <main id="empty"><section><small>Offline editing</small><h1>Open an HTML file</h1><p>Select text or an image, edit it, and save a separate copy.</p><button id="start" class="primary">Choose a file</button><p class="aside">You can also drop an .html file here.</p></section></main>

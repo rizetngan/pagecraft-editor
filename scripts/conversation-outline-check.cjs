@@ -89,7 +89,7 @@ const host='[data-archive-owned="conversation-outline"]';
 const $ = suffix => host+' >>> '+suffix;
 (async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const browser=await puppeteer.launch({pipe:true,headless:'shell',executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
+  const browser=await puppeteer.launch({pipe:true,headless:'shell',ignoreDefaultArgs:['--hide-scrollbars'],executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
   try {
     const page=await browser.newPage();
     page.setDefaultTimeout(9000);
@@ -97,6 +97,53 @@ const $ = suffix => host+' >>> '+suffix;
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.setViewport({width:1280,height:820});
+    await page.goto('http://127.0.0.1:'+server.address().port+'/c/sample');
+    await page.evaluate(()=>{const n=document.querySelector('#native'); n.scrollTo({top:n.scrollHeight,behavior:'instant'});jumps.length=0;});
+    // Narrow/short fits and overlay-scrollbar-independent sizing: use the
+    // real shadow UI, and verify local wheel motion never scrolls the chat.
+    await page.click($('#toggle'));
+    await waitInside('[data-id="past"]');
+    await page.waitForFunction(h=>!document.querySelector(h).shadowRoot.getElementById('more').hidden,{},host);
+    const outlineBox=()=>page.$eval(host,h=>{
+      const s=h.shadowRoot, r=s.getElementById('rows'), b=r.getBoundingClientRect();
+      const panel=s.getElementById('panel').getBoundingClientRect();
+      return {height:r.clientHeight, overflow:r.scrollHeight>r.clientHeight, bar:!s.getElementById('rail').hidden, thumb:parseInt(s.getElementById('thumb').style.height,10), thumbTop:parseInt(s.getElementById('thumb').style.top,10), full:[...r.children].filter(x=>x.getBoundingClientRect().bottom<=b.bottom).length,
+        hint:s.getElementById('more').getBoundingClientRect().height>0, top:r.scrollTop, px:b.right-16, py:b.top+20, panelBottom:panel.bottom};
+    });
+    const wide=await outlineBox();
+    assert.ok(wide.bar && wide.overflow && wide.hint && wide.thumb<wide.height,JSON.stringify(wide));
+    const nativeBefore=await page.$eval('#native',e=>e.scrollTop);
+    await page.mouse.move(wide.px,wide.py);await page.mouse.wheel({deltaY:30});
+    await page.waitForFunction(h=>document.querySelector(h).shadowRoot.getElementById('rows').scrollTop>1,{},host);
+    const afterWheel=await outlineBox();
+    assert.equal(afterWheel.hint,false);assert.ok(afterWheel.thumbTop>0);assert.equal(await page.$eval('#native',e=>e.scrollTop),nativeBefore);
+    const grip=await page.$eval(host,h=>{
+      const s=h.shadowRoot, t=s.getElementById('thumb').getBoundingClientRect(), r=s.getElementById('rail').getBoundingClientRect();
+      return {x:(t.right+t.left)/2,y:(t.top+t.bottom)/2,end:r.bottom-2};
+    });
+    await page.mouse.move(grip.x,grip.y);await page.mouse.down();await page.mouse.move(grip.x,grip.end,{steps:5});await page.mouse.up();
+    assert.ok((await outlineBox()).top>afterWheel.top,'dragging the thumb scrolls only the list');
+    assert.equal(await page.$eval('#native',e=>e.scrollTop),nativeBefore);
+    await page.type($('#search'),'预算方案');
+    assert.ok(!(await outlineBox()).hint && !(await outlineBox()).overflow && !(await outlineBox()).bar);
+    await page.$eval($('#search'),e=>{e.value='';e.dispatchEvent(new Event('input'));});
+    await page.setViewport({width:480,height:320,deviceScaleFactor:2});
+    await page.waitForFunction(h=>document.querySelector(h).shadowRoot.getElementById('rows').clientHeight>=54,{},host);
+    const short=await outlineBox();
+    assert.ok(short.full>=1 && short.overflow && !short.hint && short.panelBottom<320,JSON.stringify(short));
+    if(process.env.PC_OUTLINE_FIT_SHOT){
+      await page.setViewport({width:680,height:650,deviceScaleFactor:2});
+      await page.mouse.move(0,0);
+      await page.click($('#toggle')); await page.click($('#toggle'));
+      await page.waitForFunction(h=>{const s=document.querySelector(h).shadowRoot;return s.querySelector('#rows').clientHeight>145 && !s.querySelector('#rail').hidden && !s.querySelector('#progress').textContent.includes('正在读取');},{},host);
+      const clip=await page.$eval(host,h=>{
+        const p=h.shadowRoot.getElementById('panel').getBoundingClientRect();
+        return {x:p.left-12,y:p.top-50,width:Math.min(innerWidth-p.left+12,p.width+24),height:p.height+62};
+      });
+      await page.screenshot({path:process.env.PC_OUTLINE_FIT_SHOT,clip});
+    }
+    await page.setViewport({width:1280,height:820});
+    // Re-start the existing end-to-end jump matrix with clean fixture state.
     await page.goto('http://127.0.0.1:'+server.address().port+'/c/sample');
     await page.evaluate(()=>{const n=document.querySelector('#native'); n.scrollTo({top:n.scrollHeight,behavior:'instant'});jumps.length=0;});
     const initial=await page.$eval('#native',e=>e.scrollTop);

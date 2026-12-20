@@ -258,9 +258,9 @@
   const shadow = host.attachShadow({mode: 'open'});
   shadow.innerHTML = `<style>
     :host{all:initial;position:fixed;top:112px;right:var(--outline-right,16px);z-index:2147483600;pointer-events:none;
-      --bg:#f9f9f9;--glass:rgb(255 255 255 / .68);--text:#1c1c1c;--muted:#525252;--line:rgb(0 0 0 / .12);--soft:rgb(128 128 128 / .10);--accent:#242424;--selected:rgb(116 116 116 / .20);--edge:14px;--row-inset:7px;
+      --bg:#f9f9f9;--glass:rgb(255 255 255 / .68);--text:#1c1c1c;--muted:#525252;--line:rgb(0 0 0 / .12);--soft:rgb(128 128 128 / .10);--accent:#242424;--selected:rgb(116 116 116 / .20);--edge:14px;--row-inset:7px;--scroll-thumb:#8d8d8d;--scroll-track:#e6e6e6;
       color:var(--text);font:14px/1.5 system-ui,"Segoe UI","Microsoft YaHei UI",sans-serif;color-scheme:light}
-    :host(.dark){--bg:#242424;--glass:rgb(30 30 30 / .72);--text:#f4f4f4;--muted:#cecece;--line:rgb(255 255 255 / .16);--soft:rgb(210 210 210 / .10);--accent:#f4f4f4;--selected:rgb(228 228 228 / .17);color-scheme:dark}
+    :host(.dark){--bg:#242424;--glass:rgb(30 30 30 / .72);--text:#f4f4f4;--muted:#cecece;--line:rgb(255 255 255 / .16);--soft:rgb(210 210 210 / .10);--accent:#f4f4f4;--selected:rgb(228 228 228 / .17);--scroll-thumb:#929292;--scroll-track:#404040;color-scheme:dark}
     :host([hidden]),[hidden]{display:none!important}
     button,input{font:inherit;color:inherit;box-sizing:border-box}
     button{cursor:pointer;background:none;border:0;padding:0}
@@ -285,7 +285,19 @@
     #filters button{flex:1;min-width:0;padding:4px 5px;border-radius:7px;color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
     #filters button:hover,#rows button:hover{background:var(--soft)}
     #filters button[aria-pressed=true],#rows button[aria-current=true]{background:var(--selected);color:var(--accent)}
-    #rows{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 calc(var(--edge) - var(--row-inset)) 10px}
+    #list-shell{min-height:0;display:flex;flex-direction:column;position:relative}
+    #rows{min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:0 calc(var(--edge) - var(--row-inset)) 10px}
+    #rows::-webkit-scrollbar{display:none}
+    #rows:not(:focus-within){clip-path:inset(0 0 var(--list-tail,0px))}
+    #rail{position:absolute;inset:2px 0 2px auto;width:10px;touch-action:none;cursor:pointer}
+    #rail::before,#thumb{position:absolute;inset-inline:2px;border-radius:10px;background:var(--scroll-track)}
+    #rail::before{content:'';inset-block:0}
+    #thumb{top:0;background:var(--scroll-thumb)}
+    #rail:hover #thumb,#rail:active #thumb{background:var(--muted)}
+    @media(forced-colors:active){#rail::before{background:Canvas;border:1px solid CanvasText}#thumb{background:CanvasText;forced-color-adjust:none}}
+    #more{display:flex;justify-content:center;align-items:center;gap:5px;flex:0 0 auto;margin:0 var(--edge);padding:5px 0 6px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;text-align:center}
+    #more svg{width:12px;height:12px;flex:none}
+    @media(max-height:560px){#more{display:none}}
     #rows button{display:grid;grid-template-columns:minmax(2ch,auto) minmax(3ch,24%) minmax(0,1fr);align-items:baseline;text-align:start;column-gap:8px;width:100%;min-height:33px;padding:6px var(--row-inset);border-radius:8px}
     #rows small{min-width:0;overflow-wrap:anywhere;color:var(--muted);font-size:11px;line-height:1.5;font-variant-numeric:tabular-nums}
     #rows .ordinal{min-width:2.4ch}
@@ -298,17 +310,21 @@
     #excerpt p{margin:0 0 5px;color:var(--muted);font-size:11px}
     #excerpt pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
     @media(max-width:620px){:host{top:72px}#panel{max-height:42vh}}
-    @media(max-height:430px){:host{top:52px}#panel{max-height:46vh}}
+    @media(max-height:430px){:host{top:8px}#toggle{padding-block:4px}#panel{max-height:min(68dvh,calc(100dvh - 134px));margin-top:5px}
+      header{padding-block:3px}#filters{margin-block:4px 3px}#search{min-height:30px;padding-block:4px}#rows{padding-bottom:3px}}
     </style>
     <button type="button" id="toggle" aria-controls="panel" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h9M7 10h9M7 15h9M3.5 5h.1M3.5 10h.1M3.5 15h.1"/></svg><span></span></button>
     <section id="panel" aria-labelledby="title" hidden><header><h2 id="title"></h2><span id="resultCount"></span>
     <button type="button" class="icon" id="refresh"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M16 9a6 6 0 1 0-1 4M16 4v5h-5"/></svg></button>
     <button type="button" class="icon" id="close"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
     <div class="searchbox"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false"></div><div id="filters" role="group"></div>
-    <p id="empty" hidden></p><div id="rows"></div><div id="progress" hidden><div id="status" role="status" aria-live="polite"></div><button type="button" id="stop" hidden></button><button type="button" id="see-preview" hidden></button></div><section id="excerpt" hidden><p></p><pre tabindex="0"></pre></section></section>`;
+    <p id="empty" hidden></p><div id="list-shell"><div id="rows"></div><div id="rail" aria-hidden="true" hidden><div id="thumb"></div></div></div>
+    <div id="more" hidden><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg><span></span></div><div id="progress" hidden><div id="status" role="status" aria-live="polite"></div><button type="button" id="stop" hidden></button><button type="button" id="see-preview" hidden></button></div><section id="excerpt" hidden><p></p><pre tabindex="0"></pre></section></section>`;
   document.documentElement.append(host);
   const $ = id => shadow.getElementById(id);
   const toggle = $('toggle'), panel = $('panel'), search = $('search'), list = $('rows'), status = $('status');
+  const more = $('more'), rail = $('rail'), thumb = $('thumb');
+  let hintDismissed = false;
   const filterLabels = {all, user: mine, assistant: replies};
   let locale;
   function localize() {
@@ -320,6 +336,7 @@
     $('see-preview').textContent = previewLabel();
     $('excerpt').firstChild.textContent = previewNote();
     $('stop').title = t('side.stopTip');
+    more.lastElementChild.textContent = t('side.outline.scrollMore');
     search.placeholder = searchLabel();
     search.setAttribute('aria-label', searchLabel());
     for (const [id, label] of [['refresh', refresh()], ['close', hide()]]) {
@@ -362,6 +379,62 @@
     }};
     markTimer = setTimeout(clearMark, 2000);
   }
+  function updateOutlineScroll() {
+    if (panel.hidden) return;
+    // Assess overflow without the hint itself taking room from the list.
+    const usable = list.clientHeight + more.offsetHeight;
+    const visible = !hintDismissed && innerHeight > 560 && usable >= 100 &&
+      list.scrollHeight > usable + 1 && list.scrollTop <= 1;
+    if (more.hidden === visible) more.hidden = !visible;
+    const extent = list.scrollHeight - list.clientHeight;
+    // On first display, do not paint a slice of the next row. Preserve the
+    // real list height and scroll distance, and reveal it on scroll or focus.
+    let tail = 0;
+    if (!hintDismissed && extent > 1 && list.scrollTop <= 1) {
+      const limit = list.getBoundingClientRect().bottom;
+      let previousBottom;
+      for (const row of list.children) {
+        const box = row.getBoundingClientRect();
+        if (box.bottom > limit + 0.5) {
+          if (previousBottom !== undefined) tail = Math.max(0,limit - previousBottom);
+          break;
+        }
+        previousBottom = box.bottom;
+      }
+    }
+    const clip = Math.round(tail) + 'px';
+    if (list.style.getPropertyValue('--list-tail') !== clip) list.style.setProperty('--list-tail',clip);
+    rail.hidden = extent <= 1 || list.clientHeight < 8;
+    if (rail.hidden) return;
+    const track = rail.clientHeight;
+    const size = Math.min(track, Math.max(14, Math.round(track * list.clientHeight / list.scrollHeight)));
+    thumb.style.height = size + 'px';
+    thumb.style.top = Math.round((track - size) * Math.max(0, Math.min(1, list.scrollTop / extent))) + 'px';
+  }
+  const outlineResize = new ResizeObserver(updateOutlineScroll);
+  outlineResize.observe(list);
+  list.addEventListener('scroll', () => {
+    if (list.scrollTop > 1) hintDismissed = true;
+    updateOutlineScroll();
+  }, {passive:true});
+  let grip = 0;
+  function dragOutlineThumb(event) {
+    const track = rail.getBoundingClientRect(), run = track.height - thumb.offsetHeight;
+    if (run <= 0) return;
+    const fraction = Math.max(0, Math.min(1, (event.clientY - track.top - grip) / run));
+    list.scrollTop = fraction * (list.scrollHeight - list.clientHeight);
+  }
+  rail.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || rail.hidden) return;
+    event.preventDefault();
+    const box = thumb.getBoundingClientRect();
+    grip = event.clientY >= box.top && event.clientY <= box.bottom ? event.clientY - box.top : box.height / 2;
+    rail.setPointerCapture(event.pointerId);
+    dragOutlineThumb(event);
+  });
+  rail.addEventListener('pointermove', event => {
+    if (rail.hasPointerCapture(event.pointerId)) dragOutlineThumb(event);
+  });
   function updateStatus() {
     const message = (jumpState || state)?.() || '';
     $('progress').hidden = !message;
@@ -415,6 +488,7 @@
     }
     for (const btn of list.children) btn.setAttribute('aria-current', String(btn.dataset.id === selected));
     updateStatus();
+    updateOutlineScroll();
   }
   function refreshDom() {
     const fresh = readDom();
@@ -478,6 +552,7 @@
   function open() {
     if (path() !== currentPath) return;
     refreshDom();
+    hintDismissed = list.scrollTop > 1;
     panel.hidden = false;
     toggle.setAttribute('aria-expanded','true');
     render();
@@ -951,7 +1026,7 @@
   // Listen for SPA/split changes while collapsed; read message bodies only
   // while the user has the outline expanded. Coalesce streaming mutations.
   const observer = new MutationObserver(records => {
-    if (!host.isConnected) {observer.disconnect(); editorResize.disconnect(); return;}
+    if (!host.isConnected) {observer.disconnect(); editorResize.disconnect(); outlineResize.disconnect(); return;}
     if (currentPath !== path() || !panel.hidden || records.some(record =>
       record.target === document.documentElement ||
       /^(editor-workbench|fast-text)$/.test(record.target.dataset?.archiveOwned || '') ||

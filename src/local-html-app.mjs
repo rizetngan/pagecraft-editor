@@ -45,13 +45,27 @@ function buildGroups(d){
 }
 let groups=[],currentGroup=null,isRich=false;
 let inline=null, syncTimer=0;
+const narrowLayout=window.matchMedia('(max-width:760px)');
+$('narrowMode').setAttribute('aria-label','视图模式');
+$('viewPreview').textContent='预览';
+$('viewEdit').textContent='编辑';
 let editorOpen=false, previewTheme='light', recoveryCandidate=null, draftDismissed=false, lastExport=null;
 function showEditor(value){
   editorOpen=!!value&&opened;
   $('toggleEditor').setAttribute('aria-expanded',String(editorOpen));
   $('toggleEditor').title=editorOpen?'收起编辑工具；预览仍可直接编辑':'展开编辑工具；预览可直接编辑';
   show('toolsPane',editorOpen);$('desk').classList.toggle('editing-open',editorOpen);
+  $('viewPreview').setAttribute('aria-pressed',String(!editorOpen));
+  $('viewEdit').setAttribute('aria-pressed',String(editorOpen));
 }
+function syncLayout(){
+  const destination=$(narrowLayout.matches?'documentName':'fileActions'),close=$('close');
+  if(close.parentNode!==destination)destination.append(close);
+  show('narrowMode',opened&&narrowLayout.matches);
+  show('close',opened);
+}
+narrowLayout.addEventListener('change',syncLayout);
+
 function setTheme(next){
   previewTheme=next==='dark'?'dark':'light';
   document.documentElement.dataset.pcTheme=previewTheme;
@@ -92,7 +106,7 @@ function restoreRecovery(){
 function updateButtons(){
   $('undo').disabled=!back.length;$('redo').disabled=!forward.length;$('save').disabled=!opened;
   $('revert').disabled=!opened||source===original;
-  show('fileActions',opened);
+  show('fileActions',opened);syncLayout();
   $('fileName').textContent=opened?name:'PageCraft Editor';
   $('docMeta').textContent=opened?(info?.mode==='handbook'?'手册 · '+(info.data.projects.length)+' 个项目':'本地 HTML')+(source!==original?' · 已修改':''):'离线工作台';
   renderRecovery();
@@ -297,7 +311,9 @@ dbOp('readonly',s=>s.get('last')).then(d=>{if(d){recoveryCandidate=d;renderRecov
 on('restore','click',restoreRecovery);
 on('startFresh','click',()=>{draftDismissed=true;renderRecovery();});
 on('toggleEditor','click',()=>showEditor(!editorOpen));
-on('hideEditor','click',()=>{showEditor(false);$('toggleEditor').focus();});
+on('viewPreview','click',()=>showEditor(false));
+on('viewEdit','click',()=>{if(flushInline())showEditor(true);});
+on('hideEditor','click',()=>{showEditor(false);$(narrowLayout.matches?'viewPreview':'toggleEditor').focus();});
 on('light','click',()=>setTheme('light'));
 on('dark','click',()=>setTheme('dark'));
 on('output','click',()=>showExport($('exportMenu').hidden));
@@ -311,6 +327,7 @@ on('close','click',()=>{
 });
 on('locate','click',()=>{
   if(selected===null)return;
+  if(narrowLayout.matches){showEditor(false);$('viewPreview').focus({preventScroll:true});}
   $('preview').contentDocument?.querySelector('[data-lh-node="'+selected+'"]')?.scrollIntoView({block:'center'});
 });
 document.addEventListener('click',e=>{if(!e.target.closest('.output'))showExport(false);});

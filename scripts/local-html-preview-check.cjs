@@ -101,7 +101,9 @@ const mime={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'applicat
    await p.locator('#revert').click();assert.deepEqual(await save(),ordinaryUTF8);
    await p.locator('#undo').click();assert.doesNotMatch((await save()).toString('utf8'),/Remove me/);
    assert.equal(await p.evaluate(()=>document.documentElement.scrollHeight===innerHeight),true);
-   await p.setViewportSize({width:390,height:844});await compact();await expand();
+   await p.setViewportSize({width:390,height:844});await compact();await p.locator('#viewEdit').click();
+   assert.equal(await p.locator('#toolsPane').isVisible(),true);
+   assert.equal(await p.locator('#canvas').isVisible(),false);
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth===innerWidth&&document.documentElement.scrollHeight===innerHeight),true);
    await p.locator('#hideEditor').click();await p.locator('#close').click();await p.locator('#start').waitFor();
    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);

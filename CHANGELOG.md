@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.10 · Narrow window layout fixes
+
+- Show a slim scrollbar when the conversation outline overflows. Keep rows readable in short windows and hide the introductory hint after scrolling.
+- Keep the message list reachable while editing in narrow side-by-side mode.
+- Let narrow local HTML windows switch between preview and editing without covering the document.
+- Message jump, export formats and extension permissions are unchanged.
+
 ## 1.14.9 · A clearer outline and settings layout
 
 - Use a neutral frosted surface for the conversation outline and compact menus, while keeping large reading and editing surfaces solid.

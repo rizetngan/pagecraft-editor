@@ -8,6 +8,7 @@
   'side.outline.replies': "Ответы",
   'side.outline.noMatch': "Подходящих сообщений нет.",
   'side.outline.noRows': "В чате пока нет сообщений для перехода.",
+  'side.outline.scrollMore': "Прокрутите вниз, чтобы увидеть больше",
   'side.outline.loading': "Загрузка более ранних сообщений…",
   'side.outline.partial': "Показаны только сообщения, загруженные в ChatGPT.",
   'side.outline.refresh': "Обновить оглавление",

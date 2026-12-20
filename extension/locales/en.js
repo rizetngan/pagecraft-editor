@@ -9,6 +9,7 @@
   'side.outline.replies': "Replies",
   'side.outline.noMatch': "No matching messages.",
   'side.outline.noRows': "No messages in this conversation yet.",
+  'side.outline.scrollMore': "Scroll down for more",
   'side.outline.loading': "Loading earlier messages…",
   'side.outline.partial': "Only messages currently loaded by ChatGPT are shown.",
   'side.outline.refresh': "Refresh outline",

@@ -208,6 +208,8 @@
     '@container(max-width:645px){.shell{grid-template-rows:auto auto minmax(0,1fr)}.top{padding:7px 10px 6px 13px;flex-wrap:wrap}.brand{flex-basis:100%}.brand .mark{width:23px;height:23px;font-size:12px}.actions{flex-wrap:wrap;justify-content:flex-start}.actions .btn{height:28px}.body.editing-open{grid-template-columns:clamp(130px,43%,262px) minmax(0,1fr)}.body.editing-open .rail{display:none}.body:not(.editing-open){grid-template-columns:clamp(75px,21%,120px) minmax(0,1fr)}.pane-head{height:36px;padding:0 7px}.msg-time,.msg-tools{display:none}.message{display:block}.preview-head .pane-title{display:none}}',
     '.shell{grid-template-rows:auto auto minmax(0,1fr)}.top{min-height:62px;padding-block:7px;flex-wrap:wrap}.mark{flex:none}.brand{flex:1 1 120px}.title,.active-title{white-space:normal;overflow:visible;overflow-wrap:anywhere}.sub,.save,.pane-title,.pane-meta,.preview-status,.kind,.recovery span,.locked,.field-label{overflow-wrap:anywhere}.actions,.pane-head,.block-head,.editor-head,.msg-top,.recovery{flex-wrap:wrap}.actions,.pane-head>*,.block-head>*,.recovery>*{min-width:0;max-width:100%}.btn,.actions .btn,.preview-head .btn,.add-row .btn,.visual-tools .btn,.recovery .btn{height:auto;min-height:var(--pc-button-height,34px);padding-block:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.3;text-align:center;max-width:100%}.preview-head .btn,.visual-tools .btn,.recovery .btn{--pc-button-height:28px}.add-row .btn{--pc-button-height:30px}.pane-head{height:auto;min-height:48px;padding-block:6px}.block-head{height:auto;min-height:36px;padding-block:4px}.menu{top:calc(100% + 7px);width:min(230px,calc(100cqw - 16px));min-width:0;overflow:auto;overscroll-behavior:contain}.menu button{overflow-wrap:anywhere;display:block}.msg-tools,.btn.icon,.theme-toggle,.mode-group{flex:none}',
     '@container(max-width:1040px){.brand{flex-basis:100%}.actions{flex:1 1 100%}}@container(max-width:645px){.top{min-height:0}.actions .btn{--pc-button-height:28px}.pane-head{min-height:36px}.pane-head .pane-title{display:block}}',
+    '.actions .compact-message-toggle{display:none}.body{position:relative}.body.editing-open.compact-messages-open .rail{z-index:2}',
+    '@container(max-width:645px){.shell:has(.body.editing-open) .compact-message-toggle{display:inline-flex}.body.editing-open.compact-messages-open .rail{display:flex;position:absolute;inset:0 auto 0 0;width:min(300px,100%);border-right:1px solid var(--line);box-shadow:8px 0 24px #0003}.compact-messages-open .messages{overscroll-behavior:contain}.compact-message-toggle[aria-expanded=true]{border-color:var(--accent);background:var(--accent-soft)}}',
     'button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}dialog::backdrop{background:rgba(0,0,0,.3)}',
     '@supports (backdrop-filter:blur(12px)){.menu,.reopen{background:var(--glass);backdrop-filter:blur(12px)}}',
     '@media (prefers-reduced-transparency:reduce){.menu,.reopen{background:var(--panel);backdrop-filter:none}}',
@@ -231,6 +233,7 @@
       '<button class="btn icon" data-action="undo" title="'+esc(t('editor.undo'))+'" aria-label="'+esc(t('editor.undo'))+'">↶</button>'+
       '<button class="btn icon" data-action="redo" title="'+esc(t('editor.redo'))+'" aria-label="'+esc(t('editor.redo'))+'">↷</button>'+
       '<button class="btn" data-action="restore" id="restore">'+esc(t('editor.restore'))+'</button>'+
+      '<button class="btn compact-message-toggle" type="button" data-action="compact-messages" id="compact-message-toggle" aria-expanded="false" aria-controls="message-rail">'+esc(t('editor.messages'))+'</button>'+
       '<button class="btn" data-action="toggle-editor" id="toggle-editor" aria-expanded="false" title="'+esc(t('editor.edit'))+'">'+esc(t('editor.edit'))+'</button>'+
       '<div class="theme-toggle" role="group" aria-label="Preview theme"><button class="btn" data-action="theme-light" title="Light preview" aria-label="Light preview">Light</button><button class="btn" data-action="theme-dark" title="Dark preview" aria-label="Dark preview">Dark</button></div>'+
       '<div class="menu-wrap"><button class="btn primary" data-action="export-toggle">'+esc(t('editor.export'))+' ▾</button>'+
@@ -238,7 +241,7 @@
       '<div class="mode-group" role="group" aria-label="'+esc(t('editor.workspaceLayout'))+'">'+modeButton('split','editor.workspaceSplit','◫')+modeButton('full','editor.workspaceFull','⛶')+modeButton('closed','editor.workspaceCollapse','−')+'</div>'+
       '</div></header>'+
       '<div class="recovery" id="recovery"><span>'+esc(t('editor.recovery'))+'</span><button class="btn" data-action="recovery-restore">'+esc(t('editor.restoreDraft'))+'</button><button class="btn quiet" data-action="recovery-fresh">'+esc(t('editor.freshDraft'))+'</button></div>'+
-      '<main class="body"><aside class="rail"><div class="pane-head"><span class="pane-title">'+esc(t('editor.messages'))+'</span><span class="pane-meta" id="message-count"></span></div><div class="messages" id="messages"></div></aside>'+
+      '<main class="body"><aside class="rail" id="message-rail" aria-labelledby="message-rail-title"><div class="pane-head"><span class="pane-title" id="message-rail-title">'+esc(t('editor.messages'))+'</span><span class="pane-meta" id="message-count"></span></div><div class="messages" id="messages"></div></aside>'+
       '<section class="editor"><div class="pane-head"><div class="editor-head"><span class="pane-title">'+esc(t('editor.edit'))+'</span><span class="active-title" id="active-title"></span></div><button class="btn quiet" data-action="restore-message" title="'+esc(t('editor.restoreMessage'))+'">↺</button></div><div class="blocks" id="blocks"></div>'+
       '<div class="add-row"><button class="btn" data-action="add-text">+ '+esc(t('editor.addText'))+'</button><button class="btn" data-action="add-code">+ '+esc(t('editor.addCode'))+'</button><button class="btn" data-action="add-table">+ '+esc(t('editor.addTable'))+'</button><button class="btn" data-action="add-image">+ '+esc(t('editor.addImage'))+'</button></div></section>'+
       '<section class="preview"><div class="pane-head preview-head"><span class="pane-title">'+esc(t('editor.preview'))+'</span><span class="preview-status" id="preview-status"></span><button class="btn" data-action="original" id="original">'+esc(t('editor.workspaceOriginal'))+'</button></div><div class="frame-wrap"><iframe class="frame" id="frame" sandbox="allow-scripts" title="'+esc(t('editor.preview'))+'"></iframe></div></section></main></div>';
@@ -327,6 +330,8 @@
       if(closed||!['full','split','closed'].includes(mode))return;
       const was=workspaceMode;
       preserveOriginalPosition(()=>{workspaceMode=mode;host.dataset.mode=mode;applySplitWidth();});
+      if(mode==='closed')setCompactMessages(false);
+      else fitCompactMessages();
       positionExportMenu();
       $('reopen').hidden=mode!=='closed';
       for(const k of ['split','full'])shadow.querySelector('.mode-group [data-action="mode-'+k+'"]').setAttribute('aria-pressed',String(mode===k));
@@ -336,10 +341,10 @@
     }
     function resizeWorkspace(share){
       splitShare=Math.min(.76,Math.max(.30,share));preserveOriginalPosition(applySplitWidth);
-      positionExportMenu();
+      fitCompactMessages();positionExportMenu();
       try{win.sessionStorage.setItem('pagecraft-editor-split-share',String(splitShare));}catch{}
     }
-    const onViewportResize=()=>{if(workspaceMode==='split')preserveOriginalPosition(applySplitWidth);positionExportMenu();};
+    const onViewportResize=()=>{if(workspaceMode==='split')preserveOriginalPosition(applySplitWidth);fitCompactMessages();positionExportMenu();};
     win.addEventListener('resize',onViewportResize);
     const divider=$('workspace-divider');
     divider.addEventListener('pointerdown',e=>{if(e.button!==0)return;dragPointer=e.pointerId;divider.setPointerCapture?.(e.pointerId);e.preventDefault();});
@@ -1134,8 +1139,12 @@
       if(focusPreview)sendPreviewFocus(key);
     }
     function syncFromMessageList(){
+      // The overlapping compact chooser is for selecting; moving through it must not
+      // switch the editor to another draft message until the person chooses a row.
+      if(body.classList.contains('compact-messages-open'))return;
       const list=$('messages'),rows=[...list.querySelectorAll('.message')];if(!rows.length)return;
-      const bounds=list.getBoundingClientRect(),anchor=bounds.top+bounds.height/2;
+      const bounds=list.getBoundingClientRect();if(!bounds.height)return;
+      const anchor=bounds.top+bounds.height/2;
       const row=rows.find(item=>{const r=item.getBoundingClientRect();return r.top<=anchor&&r.bottom>anchor;})||rows.find(item=>item.getBoundingClientRect().top>=anchor)||rows[rows.length-1];
       const atEnd=list.scrollTop>0&&list.scrollHeight-list.scrollTop-list.clientHeight<=2;
       const atStart=list.scrollHeight>list.clientHeight&&list.scrollTop<=1;
@@ -1258,6 +1267,25 @@
         await options.onExport?.(kind,current);
       }catch(error){saveStatus(error?.message||String(error));}finally{setBusy(false);}
     }
+    function setCompactMessages(open,{returnFocus=false}={}){
+      const toggle=$('compact-message-toggle'),list=$('messages');
+      open=!!open&&toggle.getClientRects().length>0;
+      const wasOpen=body.classList.contains('compact-messages-open');
+      if(open===wasOpen)return;
+      body.classList.toggle('compact-messages-open',open);
+      toggle.setAttribute('aria-expanded',String(open));
+      if(open){
+        const choice=list.querySelector('.msg-main[aria-current=true]')||list.querySelector('.msg-main');
+        if(choice){
+          const bounds=list.getBoundingClientRect(),row=choice.closest('.message').getBoundingClientRect();
+          list.scrollTop+=row.top-bounds.top-(list.clientHeight-row.height)/2;
+          choice.focus({preventScroll:true});
+        }
+      }else if(returnFocus&&toggle.getClientRects().length)toggle.focus({preventScroll:true});
+    }
+    function fitCompactMessages(){
+      if(!$('compact-message-toggle').getClientRects().length)setCompactMessages(false);
+    }
     function clickAction(action,target){
       const key=target.dataset.messageId||activeId,blockKey=target.dataset.blockId;
       if(action==='close'){close();return;}
@@ -1268,7 +1296,11 @@
       if(action==='graph-open'){openGraph(activeId,target.dataset.blockId);return;}
       if(action==='visual-clear'){const item=byMessage(activeId);if(item?.dil)commit(()=>{item.dil.visualEdits=[];item.editorUiDirty=true;});return;}
       if(action==='source-toggle'){const article=target.closest('.block');const details=article?.querySelector('.source-details');if(details)details.open=!details.open;return;}
+      if(action==='compact-messages'){
+        const open=!body.classList.contains('compact-messages-open');setCompactMessages(open,{returnFocus:!open});return;
+      }
       if(action==='toggle-editor'){
+        setCompactMessages(false);
         const open=body.classList.toggle('editing-open');target.setAttribute('aria-expanded',String(open));
         if(open&&pendingEditorBlockId)scrollEditorBlock(pendingEditorBlockId);
         if(open&&pendingImage?.id===activeId){
@@ -1282,7 +1314,9 @@
       if(action==='undo')return undo();
       if(action==='redo')return redo();
       if(action==='restore'||action==='restore-message')return restoreMessage();
-      if(action==='message-select')return selectMessage(key);
+      if(action==='message-select'){
+        selectMessage(key);setCompactMessages(false,{returnFocus:true});return;
+      }
       if(action==='message-up')return moveMessage(key,-1);
       if(action==='message-down')return moveMessage(key,1);
       if(action==='message-delete')return deleteMessage(key);
@@ -1302,9 +1336,17 @@
     }
     shadow.addEventListener('click',event=>{
       const target=event.target.closest('[data-action]');
+      if(!event.target.closest('#message-rail,#compact-message-toggle'))setCompactMessages(false);
       if(!target){const block=event.target.closest('.block');if(block?.dataset.messageId)sendPreviewFocus(block.dataset.messageId,false,block.dataset.blockId);return;}
       if(target.disabled)return;
       event.preventDefault();clickAction(target.dataset.action,target);
+    });
+    shadow.addEventListener('keydown',event=>{
+      if(event.key!=='Escape'||!body.classList.contains('compact-messages-open'))return;
+      event.preventDefault();event.stopPropagation();setCompactMessages(false,{returnFocus:true});
+    });
+    shadow.addEventListener('focusin',event=>{
+      if(!event.target.closest('#message-rail,#compact-message-toggle'))setCompactMessages(false);
     });
     $('messages').addEventListener('scroll',scheduleListSync,{passive:true});
     // A preview-driven smooth scroll must not select the intermediate rows it passes.
