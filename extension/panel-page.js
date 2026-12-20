@@ -19,7 +19,7 @@
   const foot=`<div class="xft">${popup?`<a id="openTab" href="#">${icon('ext')}${esc(t('panel.openTab'))}</a>`:''}<span class="grow"></span><a href="${esc(form)}" target="_blank" rel="noopener">${esc(t('panel.feedback'))}</a><a href="${repo}" target="_blank" rel="noopener">GitHub</a></div>`;
   body.innerHTML=popup
     ?`<div class="xhd"><div class="logo">${icon('logo')}</div><b>PageCraft Editor</b>${ver}</div>${warn}<div class="xhero" id="hero"></div><div class="xmsg" id="msg" role="status" hidden></div><div id="settings"></div>${foot}`
-    :`<main class="opt"><div class="opth"><div class="logo">${icon('logo')}</div><h1>${esc(t('panel.settingsTitle'))}</h1>${ver}</div>${warn}<div class="xmsg" id="msg" role="status" hidden></div><div class="card" id="settings"></div>${foot}</main>`;
+    :`<main class="opt"><header class="opth"><h1>${esc(t('panel.settingsTitle'))}</h1>${ver}</header>${warn}<div class="xmsg" id="msg" role="status" hidden></div><div id="settings"></div>${foot}</main>`;
   const $=id=>document.getElementById(id);
   const say=(text,error=false)=>{const m=$('msg');m.hidden=!text;m.textContent=text||'';m.classList.toggle('err',error);};
   const warnWith=(text,button,action)=>{$('warn').hidden=false;$('warnText').innerHTML=text;$('warnBtn').textContent=button;$('warnBtn').onclick=action;};
@@ -78,7 +78,7 @@
     raw:async()=>{const target=popup?(chatTab(tab)?tab:null):await lastChatTab();if(!target)return say(t('panel.needChat'),true);
       say(t('panel.rawRunning'));try{const r=await call({type:'panel:raw'},target);say(r?.status||r?.error||'',!!r?.error);}catch(e){say(e.message,true);}},
   };
-  const panel=UI.mountSettings($('settings'),store,{action:name=>actions[name]?.(),help:topic=>chrome.tabs.create({url:chrome.runtime.getURL(`help.html#${topic}`)}),commands:()=>chrome.commands.getAll()},{open:popup?[]:UI.groups.map(g=>g.key)});
+  const panel=UI.mountSettings($('settings'),store,{action:name=>actions[name]?.(),help:topic=>chrome.tabs.create({url:chrome.runtime.getURL(`help.html#${topic}`)}),commands:()=>chrome.commands.getAll()},{open:popup?[]:[...UI.groups.map(g=>g.key),'exportDetails'],spacious:!popup});
   const shown=I18n.locale;store.onChange((v,changed)=>{if(changed.includes('language')&&I18n.setLocale(v.language)!==shown)location.reload();});
 
   if(!popup)return;
@@ -129,7 +129,7 @@
     $('chatTitle').textContent=summary?.title||tab.title||'ChatGPT';
     if(big){const b=$('useFolder');b.textContent=t('side.htmlBig');b.title=t('side.htmlBigTip',summary.files);b.onclick=()=>store.set({htmlForm:'folder'});}
     else $('chatMeta').textContent=meta;
-    $('kindSel').value=k;$('kindSel').onchange=()=>store.set({exportKind:$('kindSel').value});
+    $('kindSel').value=k;$('kindSel').title=[$('kindSel').selectedOptions[0]?.textContent,t('panel.kindTip')].filter(Boolean).join(' · ');$('kindSel').onchange=()=>store.set({exportKind:$('kindSel').value});
     $('export').disabled=!summary;
     $('export').onclick=async()=>{const kind=store.values.exportKind;$('export').disabled=true;
       say(kind==='pdf'?t('panel.pdfRunning'):kind==='obsidian'?t('panel.obsidianRunning'):t('panel.exportRunning'));
@@ -149,36 +149,70 @@
   function css(){return `
 html,body{margin:0}
 body.cx{background:var(--surface)}
-body[data-page=popup]{width:360px}
+body[data-page=popup]{width:360px;max-width:100%}
 .xhd{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}
-.xhd b{flex:1;font-size:15px;font-weight:600}
+.xhd b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px;font-weight:600}
 .xhero{margin:0 12px;padding:14px 14px 12px;border-radius:16px;background:var(--bg)}
 .xk{font-size:11.5px;color:var(--muted);font-weight:500}
-.xt{font-size:16px;font-weight:600;margin-top:2px;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.xm{font-size:12px;color:var(--muted);margin-top:2px;white-space:pre-wrap}
+.xt{font-size:16px;font-weight:600;margin-top:2px;line-height:1.35;overflow-wrap:anywhere}
+.xm{font-size:12px;color:var(--muted);margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
 .xm.bad,.xm .bad{color:color-mix(in srgb,var(--err) 70%,var(--text))}
-.xm.row{display:flex;align-items:center;gap:8px}
-.xm.row>span{flex:1;min-width:0}
-.cx .warnlink{display:block;max-width:100%;border:0;background:none;padding:0;font:inherit;font-weight:600;color:color-mix(in srgb,var(--warn) 75%,var(--text));text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.xm.row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
+.xm.row>span{flex:1 1 7em;min-width:0}
+.cx .warnlink{display:block;max-width:100%;border:0;background:none;padding:0;font:inherit;font-weight:600;color:color-mix(in srgb,var(--warn) 75%,var(--text));text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .cx .warnlink:hover{color:var(--text)}
-.ksel{flex:none;font:inherit;font-size:12px;font-weight:500;color:var(--pri-deep);background:color-mix(in srgb,var(--pri) 12%,var(--surface));border:0;border-radius:999px;padding:4px 8px;cursor:pointer}
+.ksel{flex:0 1 auto;min-width:0;max-width:100%;font:inherit;font-size:12px;font-weight:500;color:var(--pri-deep);background:color-mix(in srgb,var(--pri) 12%,var(--surface));border:0;border-radius:999px;padding:4px 8px;cursor:pointer}
 .ksel option{background:var(--surface);color:var(--text)}
 .xbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.xbtns .opill{min-width:fit-content}
+.xbtns .opill{min-width:0;max-width:100%}
 .xsec{margin-top:6px}
-.xft{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);margin-top:10px}
-.xft a{display:inline-flex;gap:4px;align-items:center;cursor:pointer;text-decoration:none;color:inherit}
+.xft{display:flex;align-items:center;flex-wrap:wrap;gap:7px 14px;padding:12px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);margin-top:10px}
+.xft a{display:inline-flex;min-width:0;max-width:100%;overflow-wrap:anywhere;gap:4px;align-items:center;cursor:pointer;text-decoration:none;color:inherit}
 .xft a:hover{color:var(--text)}
 .xft .grow{flex:1}
 .xft .ic{width:13px;height:13px}
-body[data-page=options].cx{background:var(--bg)}
-.opt{max-width:720px;margin:32px auto;padding:0 16px}
-.opth{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.opth h1{flex:1;font-size:18px;font-weight:600;margin:0}
-.opth .xver{background:var(--surface)}
-.opt .card{background:var(--surface);border-radius:24px;padding:4px 0 10px;overflow:hidden}
-.opt .xwarn,.opt .xmsg{margin:0 0 12px}
-.opt .xft{border-top:0}
-.opt select.fs{max-width:220px}
+/* The dedicated settings tab is a single reading surface, not a stack of cards.
+   Keep these overrides out of the toolbar popup and the injected settings view. */
+body[data-page=options].cx{background:var(--surface)}
+.opt{max-width:720px;margin:clamp(22px,5vw,58px) auto;padding:0 clamp(16px,4vw,32px) 30px;container-type:inline-size}
+.opth{display:grid;justify-items:start;gap:5px;margin-bottom:24px}
+.opth h1{font-size:18px;font-weight:650;line-height:1.35;margin:0;overflow-wrap:anywhere}
+.opt .opth .xver{border:0;background:none;padding:0;color:var(--muted);font-size:12px;line-height:1.5;font-weight:400}
+.opt .opth .xver.warn{color:var(--warn)}
+.opt .opth .xver i{display:none}
+.opt .xwarn,.opt .xmsg{margin:0 0 16px}
+.opt .xft{border-top:0;padding-inline:0}
+.cx .opt .xset>.acc{margin:0;padding:20px 0 24px;border-top:1px solid var(--line);border-radius:0;background:none}
+.cx .opt .xset>.acc:last-child{border-bottom:1px solid var(--line)}
+.cx .opt .acc>.acch{min-height:0;padding:0 2px 0 0;background:none}
+.cx .opt .acc>.acch .lab b{font-size:16px;font-weight:650;line-height:1.45}
+.cx .opt .acc.open>.acch .val{display:none}
+.cx .opt .acc.open .accb{padding:8px 0 0}
+.cx .opt .acc.open .accb .xrow{padding:8px 0;min-height:57px;gap:8px 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,210px)}
+.cx .opt .acc.open .accb .xrow[hidden]{display:none}
+.cx .opt .acc.open .accb .xrow .lab b{font-size:14px;line-height:1.5;font-weight:500}
+.cx .opt .xrow .lab>.val{font-size:12px;line-height:1.5;margin-top:3px}
+.cx .opt .acc.open .accb .xrow.dep{padding-inline-start:14px}
+.cx .opt .acc.open .accb .xrow.head{margin:6px 0 0;border-radius:0;border-top:1px solid var(--line);background:none}
+.cx .opt .acc.open .accb .xrow.head .lab b{font-weight:600}
+.cx .opt .acc.open .accb .xrow.tree{margin-inline-start:4px;padding-inline-start:10px;border-inline-start:1px solid var(--line)}
+.cx .opt .accb .xrow>:not(.lab){justify-self:end}
+.cx .opt .accb .xrow>[type=checkbox]{width:36px;height:21px;border-width:1px;background:color-mix(in srgb,var(--text) 18%,var(--surface))}
+.cx .opt .accb .xrow>[type=checkbox]:checked{background:var(--pri)}
+.cx .opt .accb .xrow>[type=checkbox]::after{left:2px;top:2px;width:15px;height:15px;background:var(--surface);box-shadow:0 1px 2px #0003}
+.cx .opt .accb .xrow>[type=checkbox]:checked::after{left:17px;background:var(--onpri)}
+.cx .opt .accb select.fs{width:100%;max-width:unset;min-height:34px;padding:5px 9px;border-radius:8px;font-size:13px}
+.cx .opt .accb .seg2{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:1px}
+.cx .opt .accb #htmlForm{width:min(100%,184px)}
+.cx .opt .accb .seg2 button{flex:1 1 auto;min-width:0;min-height:29px;padding:4px 10px;border-radius:6px;font-size:12px;line-height:1.35}
+.cx .opt .accb .seg2 button.on{box-shadow:inset 0 0 0 1px var(--line)}
+.cx .opt .accb .roles{justify-content:end}
+.cx .opt [data-row=exportKind] .val,.cx .opt [data-row=htmlForm] .val,.cx .opt [data-row=language] .val{display:none}
+@container (max-width:450px){
+  .cx .opt .acc.open .accb .xrow{grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:6px 12px}
+  .cx .opt .acc.open .accb .xrow:has(>select,>.seg2,>.roles,>.rn){grid-template-columns:minmax(0,1fr)}
+  .cx .opt .accb .xrow>select,.cx .opt .accb .xrow>.seg2,.cx .opt .accb .xrow>.roles,.cx .opt .accb .xrow>.rn{justify-self:start}
+  .cx .opt .accb .roles{justify-content:start}
+}
 `;}
 })();

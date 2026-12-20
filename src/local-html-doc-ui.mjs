@@ -1,3 +1,4 @@
+import {localChrome,localGlass} from './local-html-ui-theme.mjs';
 import {placeAnchored,insertionAnchor,selectionAnchor} from './local-html-anchors.mjs';
 // Small contextual controls; the editing experience stays on the original document.
 export function mountDocUI(doc,{tools,note,flush,signal}){
@@ -5,47 +6,49 @@ export function mountDocUI(doc,{tools,note,flush,signal}){
  host.dataset.ceDocUi='';host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;display:block!important';
  const sh=host.attachShadow({mode:'closed'}),s=doc.createElement('style');
  s.textContent=`
- :host{font:13px system-ui,sans-serif;color:#202b3a}
+ ${localChrome}
+ :host{font:13px system-ui,sans-serif}
  [hidden]{display:none!important}
- .surface{position:fixed;box-sizing:border-box;pointer-events:auto;padding:6px;background:#fff;border:1px solid #d5dce7;border-radius:10px;box-shadow:0 7px 24px #24375924}
+ .surface{position:fixed;box-sizing:border-box;pointer-events:auto;padding:8px;background:var(--pc-solid);border:1px solid var(--pc-border);border-radius:14px;box-shadow:0 7px 24px rgba(0,0,0,.14)}
  .format{display:flex;gap:3px;align-items:center;max-width:calc(100vw - 16px);flex-wrap:wrap}
- button,input,select{color:#202b3a;font:inherit;box-sizing:border-box;background:#f8fafd;border:1px solid #d5dce7;border-radius:5px;min-height:27px;padding:3px 6px}
- button{cursor:pointer}
- button:hover,button:focus-visible{background:#eaf2ff;border-color:#a8c3f0}
- input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid #326bdf;outline-offset:1px}
+ button,input,select{color:var(--pc-ink);font:inherit;box-sizing:border-box;background:var(--pc-field);border:1px solid var(--pc-border);border-radius:5px;min-height:29px;padding:4px 8px}
+ button{cursor:pointer;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+ button:hover,button:focus-visible{background:var(--pc-hover);border-color:var(--pc-border)}
+ input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--pc-focus);outline-offset:1px}
  .format button{min-width:25px}
  .dialog,.context{overflow:auto;overscroll-behavior:contain}
  .format{overflow:auto}
  .dialog input:not([type=number],[type=checkbox]){min-width:0;width:100%}
  .dialog input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0}
- .matrix-meta label{display:flex;align-items:center;flex-direction:row-reverse;gap:5px;white-space:nowrap}
+ .matrix-meta label{display:flex;align-items:center;flex-direction:row-reverse;gap:5px;white-space:normal}
  .choice{display:grid;gap:3px}
  .choice button{text-align:left;background:transparent;border-color:transparent;padding:5px 9px}
- .choice button:hover,.choice button:focus-visible{background:#eaf2ff;color:#245bc5}
- .matrix{display:grid;grid-template-columns:repeat(8,minmax(18px,24px));gap:3px;margin:8px 0;touch-action:none;user-select:none}
- .matrix button{border-radius:3px;min-height:21px;padding:0;background:#fff;border-color:#d5dde8}
- .matrix button[data-lit]{background:#dceaff;border-color:#8eb6ff}
- .matrix button:focus-visible{outline-color:#326bdf;outline-offset:0}
- .matrix-meta{display:flex;align-items:center;justify-content:space-between;gap:6px}
- .findline{display:flex;align-items:center;gap:4px}
- .findline input{min-width:40px;flex:1}
- .findline output{white-space:nowrap;min-width:38px;text-align:center}
- .context{display:flex;gap:3px;align-items:center}
- .resize-knob{position:fixed;z-index:2;pointer-events:auto;width:14px;min-height:14px;height:14px;padding:0;border:1px solid #326bdf;border-radius:50%;background:#fff;cursor:ew-resize;touch-action:none}
- .ghost{position:fixed;pointer-events:none;border:1px solid #326bdf;background:#326bdf16;box-sizing:border-box}
+ .choice button:hover,.choice button:focus-visible{background:var(--pc-hover);color:var(--pc-ink)}
+ .matrix{display:grid;grid-template-columns:repeat(8,minmax(0,24px));gap:3px;margin:8px 0;touch-action:none;user-select:none}
+ .matrix button{border-radius:3px;min-height:21px;padding:0;background:var(--pc-solid);border-color:var(--pc-border)}
+ .matrix button[data-lit]{background:var(--pc-hover);border-color:var(--pc-focus)}
+ .matrix button:focus-visible{outline-color:var(--pc-focus);outline-offset:0}
+ .matrix-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+ .findline{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+ .findline input{min-width:40px;flex:1 1 110px}
+ .findline output{overflow-wrap:anywhere;text-align:center}
+ .context{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
+ .resize-knob{position:fixed;z-index:2;pointer-events:auto;width:14px;min-height:14px;height:14px;padding:0;border:1px solid var(--pc-focus);border-radius:50%;background:var(--pc-solid);cursor:ew-resize;touch-action:none}
+ .ghost{position:fixed;pointer-events:none;border:1px solid var(--pc-focus);background:var(--pc-ghost);box-sizing:border-box}
  .format input[type=color]{width:27px;padding:3px}
  .surface form,.surface label{display:grid;gap:6px}
- label span,output{font-size:12px;color:#48607f}
+ label span,output{font-size:12px;color:var(--pc-muted)}
  .dialog{width:fit-content;min-width:min(226px,calc(100vw - 16px));max-width:calc(100vw - 16px);padding:10px}
  .dialog h3,.finder b{font-size:13px;margin:0 0 7px}
  .formrow,.buttons{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
  .formrow label{flex:1;min-width:65px}
  .formrow input[type=number]{width:76px}
  .dialog .buttons{justify-content:flex-end}
- .primary{background:#e1ecff;border-color:#a8c3f0;font-weight:600}
+ .primary{background:var(--pc-hover);border-color:var(--pc-border);font-weight:600}
  .finder{top:10px;right:12px;width:min(328px,calc(100vw - 24px));display:grid;gap:7px}
- .finder input{width:100%}
+ .finder input{width:100%;min-width:0}.finder{max-height:calc(100vh - 20px);overflow:auto}
  .finder b{display:flex;justify-content:space-between;align-items:center;margin:0}
+ ${localGlass('.format,.context,.dialog')}
  `;
  const bar=doc.createElement('div');bar.className='surface format';bar.hidden=true;bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','文字格式');
  const dialog=doc.createElement('div');dialog.className='surface dialog';dialog.hidden=true;dialog.setAttribute('role','dialog');

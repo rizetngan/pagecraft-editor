@@ -25,7 +25,7 @@ export function mountLocalGraphs(doc,{layout,commit,flush,note,signal,editorUrl}
   close();
   const box=doc.createElement('dialog'),frame=doc.createElement('iframe'),control=new win.AbortController();
   dialog=box;box.dataset.pagecraftGraphDialog='1';box.setAttribute('aria-label','编辑关系图');
-  box.style.cssText='position:fixed;inset:0;margin:auto;padding:0;border:1px solid #8299ad;border-radius:13px;background:#171a21;width:min(1060px,calc(100vw - 32px));height:min(670px,calc(100vh - 30px));max-width:none;max-height:none;box-shadow:0 18px 65px #0005;overflow:hidden';
+  box.style.cssText='position:fixed;inset:0;margin:auto;padding:0;border:1px solid #777;border-radius:16px;background:Canvas;width:min(1060px,calc(100vw - 32px));height:min(670px,calc(100vh - 30px));max-width:none;max-height:none;box-shadow:0 18px 65px #0005;overflow:hidden';
   frame.title='编辑关系图';frame.setAttribute('sandbox','allow-scripts');frame.style.cssText='display:block;width:100%;height:100%;border:0';
   function dismiss(){control.abort();if(dialog===box){dialog=null;shutdown=null;}box.remove();}
   shutdown=dismiss;

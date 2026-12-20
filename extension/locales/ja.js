@@ -49,6 +49,9 @@
   'fileName.prefix': '接頭辞 - タイトル',
 
   'set.heading': '設定',
+  'set.options.export': "エクスポート",
+  'set.options.interface': "閲覧とインターフェース",
+  'set.options.moreExport': "その他のエクスポート設定",
   'set.on': 'オン',
   'set.off': 'オフ',
   'set.saveAs': 'エクスポートのたびに保存先を選ぶ',

@@ -54,14 +54,25 @@ function showEditor(value){
 }
 function setTheme(next){
   previewTheme=next==='dark'?'dark':'light';
+  document.documentElement.dataset.pcTheme=previewTheme;
   for(const k of ['light','dark'])$(k).setAttribute('aria-pressed',String(k===previewTheme));
   const d=$('preview').contentDocument;if(!d?.documentElement)return;
   d.documentElement.dataset.theme=previewTheme;
   d.documentElement.dataset.lhTheme=previewTheme;
-  $('preview').style.background=previewTheme==='dark'?'#171d19':'#ffffff';
+  $('preview').style.background=previewTheme==='dark'?'#181818':'#ffffff';
 }
+function fitExportMenu(){
+  const menu=$('exportMenu');
+  if(menu.hidden)return;
+  menu.style.removeProperty('--menu-shift');
+  const {left,right}=menu.getBoundingClientRect();
+  const shift=left<8?left-8:Math.max(0,right-(document.documentElement.clientWidth-8));
+  if(shift)menu.style.setProperty('--menu-shift',shift+'px');
+}
+window.addEventListener('resize',fitExportMenu);
 function showExport(value){
   show('exportMenu',value);
+  if(value)fitExportMenu();
   $('output').setAttribute('aria-expanded',String(value));
 }
 function renderRecovery(){

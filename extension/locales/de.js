@@ -49,6 +49,9 @@
   'fileName.prefix': 'Präfix - Titel',
 
   'set.heading': 'Einstellungen',
+  'set.options.export': "Export",
+  'set.options.interface': "Lesen und Oberfläche",
+  'set.options.moreExport': "Weitere Exportoptionen",
   'set.on': 'An',
   'set.off': 'Aus',
   'set.saveAs': 'Bei jedem Export Speicherort wählen',

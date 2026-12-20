@@ -49,6 +49,9 @@
   'fileName.prefix': 'Префикс - Название',
 
   'set.heading': 'Настройки',
+  'set.options.export': "Экспорт",
+  'set.options.interface': "Чтение и интерфейс",
+  'set.options.moreExport': "Другие настройки экспорта",
   'set.on': 'Вкл.',
   'set.off': 'Выкл.',
   'set.saveAs': 'Выбирать место при каждом экспорте',

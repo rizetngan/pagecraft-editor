@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.14.6';
+  const version='1.14.9';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -19,7 +19,25 @@
   globalThis.__fastTextPanel=host;document.documentElement.append(host);
   const ui=host.attachShadow({mode:'open'});
   // The sidebar: pick messages, export them; ⚙ shows the same settings as the toolbar panel.
-  ui.innerHTML=`<style>${UI.css}${UI.pageCss}:host([hidden]){display:none!important}</style><div class="cx sb" id="sb" lang="${I18n.tag}">
+  // Scoped to injected controls; the shared popup paint and exported content stay untouched.
+  const pageChromeCss=`
+.cx{--pri:#424246;--pri-deep:#3d3d41;--acc:#68686c;--tint:#eeeef0;--bg:#f7f7f8;--surface:#fff;--text:#262628;--muted:#636368;--line:#e1e1e4;--onpri:#fff;--pc-glass:rgba(255,255,255,.86);--pc-rim:#d8d8dc;--pc-shadow:0 8px 26px #1a1a2024}
+.cx.dark{--pri:#d6d6d8;--pri-deep:#dedee0;--acc:#a6a6ad;--tint:#303033;--bg:#19191b;--surface:#222224;--text:#f1f1f2;--muted:#b0b0b5;--line:#3b3b3e;--onpri:#202022;--pc-glass:rgba(36,36,39,.88);--pc-rim:#515157;--pc-shadow:0 8px 28px #0007}
+.sb{box-shadow:-5px 0 22px #0002}
+.sbh,.sbfoot{background:var(--surface)}
+.sbh{border-bottom:1px solid var(--line)}.sbfoot{border-top:1px solid var(--line)}
+.smsg{border-radius:11px;border:1px solid var(--line)}.smsg input:checked::after{border-color:var(--onpri)}
+#stop,.fchip{color:var(--text)}
+.cx .menu,.cx #exportFormats,.cx .toast{border:1px solid var(--pc-rim);border-radius:12px;background:var(--surface);color:var(--text);box-shadow:var(--pc-shadow)}
+.cx .menu{padding:5px}.cx .mi{border-radius:7px;padding:7px 9px;white-space:normal}.cx .mi small{line-height:1.25}.cx .mlab,.cx .mfoot{padding-left:9px;padding-right:9px}
+.sbh .ht{flex-wrap:wrap}.sbh b,.bdg,.fchip,#status,#count,#edit,#export,.mlab,.mfoot,.toast{white-space:normal;overflow-wrap:anywhere}.vpill,.sbh .ib,.sbh .logo,.cx .mi .ic,.cx .mi .ok,.spl>button .ic{flex:none}
+.sbrow{flex-wrap:wrap}#count{flex:1 1 110px;overflow:visible}#exportPill{min-width:0;max-width:100%}#exportFormats{min-width:min(154px,100%);max-height:calc(100dvh - 115px);overflow:auto;overscroll-behavior:contain}#exportFormats button{overflow-wrap:anywhere}
+.dock{max-width:calc(100vw - 16px)}.spl>button{white-space:normal;overflow-wrap:anywhere;line-height:1.35}.spl>button span,.cx .mi small{min-width:0}.cx .menu{width:min(280px,calc(100vw - 16px));min-width:0;overflow:auto;overscroll-behavior:contain}.cx .mi{flex-wrap:wrap;overflow-wrap:anywhere}.cx .mi small{flex:0 1 auto}
+
+@supports (backdrop-filter:blur(12px)){.cx .menu,.cx #exportFormats,.cx .toast{background:var(--pc-glass);backdrop-filter:blur(12px)}}
+@media (prefers-reduced-transparency:reduce){.cx .menu,.cx #exportFormats,.cx .toast{background:var(--surface);backdrop-filter:none}}
+`;
+  ui.innerHTML=`<style>${UI.css}${UI.pageCss}${pageChromeCss}:host([hidden]){display:none!important}</style><div class="cx sb" id="sb" lang="${I18n.tag}">
 <div class="sbh"><button class="ib" id="back" title="${esc(t('side.back'))}" hidden>${icon('back')}</button><div class="logo" id="logo">${icon('logo')}</div><div class="ht"><b id="sbTitle">${esc(t('side.title'))}</b><span class="vpill" data-tip="${esc(UI.TIPS.ver)}">v${version}</span></div><button class="ib" id="reload" title="${esc(t('side.reload'))}">${icon('refresh')}</button><button class="ib" id="gear" title="${esc(t('side.settings'))}">${icon('gear')}</button><button class="ib" id="close" title="${esc(t('side.close'))}">${icon('x')}</button></div>
 <div class="view" id="listView"><div class="sbf"><button class="fchip" id="all">${esc(t('side.all'))}</button><button class="fchip" id="mine">${esc(t('side.mine'))}</button><button class="fchip" id="answers">${esc(t('side.answers'))}</button><button class="fchip" id="invert">${esc(t('side.invert'))}</button><button class="fchip" id="none">${esc(t('side.none'))}</button></div>
 <div id="list"></div>
@@ -448,31 +466,33 @@ ${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>
   const notice=(()=>{let host=null,root=null,answer=null,hideTimer=0,shown=0;
     const frame=f=>(globalThis.requestAnimationFrame||(g=>setTimeout(g,16)))(f);
     const css=`:host{all:initial}
-.nt{position:fixed;z-index:2147483646;width:340px;max-width:calc(100vw - 16px);box-sizing:border-box;background:#fff;border:1px solid color-mix(in srgb,#7D8F80 35%,#fff);border-radius:14px;padding:12px 14px;color:#4A4A48;box-shadow:0 8px 24px rgba(74,74,72,.14);font:13px/1.5 ui-sans-serif,-apple-system,system-ui,"Segoe UI",${I18n.cjkFonts?.()||'sans-serif'},sans-serif;opacity:0;transform:translateY(10px);transition:opacity .25s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
+.nt{--notice-primary:#424246;--notice-text:#262628;--notice-on:#fff;position:fixed;z-index:2147483646;width:340px;max-width:calc(100vw - 16px);box-sizing:border-box;background:#fff;border:1px solid color-mix(in srgb,var(--notice-primary) 35%,#fff);border-radius:14px;padding:12px 14px;color:var(--notice-text);box-shadow:0 8px 24px #1a1a2024;font:13px/1.5 ui-sans-serif,-apple-system,system-ui,"Segoe UI",${I18n.cjkFonts?.()||'sans-serif'},sans-serif;opacity:0;transform:translateY(10px);transition:opacity .25s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
 .nt.on{opacity:1;transform:none}.nt *{box-sizing:border-box}
 .row{display:flex;align-items:center;gap:8px}.ttl{flex:1;font-weight:600;font-size:13.5px;line-height:1.35}
-.badge{width:26px;height:26px;border-radius:50%;background:color-mix(in srgb,#7D8F80 18%,#fff);color:#7D8F80;display:grid;place-items:center;flex:none}
+.badge{width:26px;height:26px;border-radius:50%;background:color-mix(in srgb,var(--notice-primary) 18%,#fff);color:var(--notice-primary);display:grid;place-items:center;flex:none}
 .ic{width:14px;height:14px}
 .x{border:0;background:none;padding:2px;border-radius:6px;line-height:0;color:inherit;opacity:.6;cursor:pointer}.x:hover{opacity:1}
 ul{margin:8px 0 10px;padding-left:18px;font-size:12.5px;color:#6b6b68}li{margin:3px 0}
 .acts{display:flex;gap:8px;margin:0 0 10px}
 .acts button{font:inherit;font-size:12.5px;font-weight:600;border-radius:999px;padding:6px 14px;cursor:pointer;border:1px solid transparent}
-.yes{background:#7D8F80;color:#fff}.no{background:#fff;border-color:color-mix(in srgb,#7D8F80 40%,#fff)!important;color:#4A4A48}
-button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
-.foot{display:flex;align-items:center;gap:8px;font-size:12px;color:#6b6b68}.foot label{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}.foot input{accent-color:#7D8F80;margin:0}.sp{flex:1}
-.lnk{background:none;border:0;padding:0;font:inherit;color:#7D8F80;text-decoration:underline;cursor:pointer}
+.yes{background:var(--notice-primary);color:var(--notice-on)}.no{background:#fff;border-color:color-mix(in srgb,var(--notice-primary) 40%,#fff)!important;color:var(--notice-text)}
+button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
+.foot{display:flex;align-items:center;gap:8px;font-size:12px;color:#6b6b68}.foot label{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}.foot input{accent-color:var(--notice-primary);margin:0}.sp{flex:1}
+.lnk{background:none;border:0;padding:0;font:inherit;color:var(--notice-primary);text-decoration:underline;cursor:pointer}
 .quiet{width:300px;padding:10px 12px 11px;border-radius:12px}.quiet .badge{width:22px;height:22px}.quiet .ttl{font-weight:600;font-size:13px}
-.bar{height:4px;border-radius:4px;overflow:hidden;margin-top:8px;background:color-mix(in srgb,#7D8F80 18%,#fff)}.bar i{display:block;height:100%;background:#7D8F80;transition:width .35s ease}
+.bar{height:4px;border-radius:4px;overflow:hidden;margin-top:8px;background:color-mix(in srgb,var(--notice-primary) 18%,#fff)}.bar i{display:block;height:100%;background:var(--notice-primary);transition:width .35s ease}
 .say .ttl{font-weight:500}
-.cnt{height:3px;border-radius:3px;overflow:hidden;margin-top:10px;background:color-mix(in srgb,#7D8F80 18%,#fff)}.cnt i{display:block;height:100%;width:100%;background:#7D8F80;transition:width .1s linear}.dark .cnt{background:#444}
+.cnt{height:3px;border-radius:3px;overflow:hidden;margin-top:10px;background:color-mix(in srgb,var(--notice-primary) 18%,#fff)}.cnt i{display:block;height:100%;width:100%;background:var(--notice-primary);transition:width .1s linear}.dark .cnt{background:#444}
 .nt.flash{animation:flash .5s ease-in-out infinite alternate}@keyframes flash{from{box-shadow:0 8px 24px rgba(0,0,0,.14),0 0 0 0 rgba(240,198,107,0)}to{box-shadow:0 8px 24px rgba(0,0,0,.14),0 0 0 4px #F0C66B}}
 @media (prefers-reduced-motion:reduce){.nt.flash{animation:none;box-shadow:0 0 0 3px #F0C66B}}
 .as{font-size:12.5px;margin-top:4px;display:flex;align-items:center;gap:6px}.dark .as{color:#d6d6d6}
-.qi{width:15px;height:15px;border-radius:50%;border:1px solid #7D8F80;color:#4E5F52;font:italic 600 10px/13px Georgia,serif;text-align:center;cursor:help;flex:none}.dark .qi{color:#c9d6cb}
+.qi{width:15px;height:15px;border-radius:50%;border:1px solid var(--notice-primary);color:var(--notice-text);font:italic 600 10px/13px Georgia,serif;text-align:center;cursor:help;flex:none}.dark .qi{color:#dedee0}
 .qt{position:absolute;right:0;bottom:calc(100% + 8px);width:260px;box-shadow:0 6px 18px rgba(0,0,0,.18);white-space:pre-line;background:#2E302D;color:#fff;font-size:12px;line-height:1.5;border-radius:8px;padding:8px 10px;opacity:0;pointer-events:none;transition:opacity .15s}
 .qi:hover+.qt,.qi:focus+.qt{opacity:1}
-.nt.dark{background:#2f2f2f;color:#ececec;border-color:#4a4a4a}.dark ul,.dark .foot{color:#b4b4b4}.dark .badge{background:#3d463f;color:#c9d6cb}.dark .no{background:transparent;color:#ececec}.dark .bar{background:#444}
-.skip{border:0;background:none;padding:2px 6px;border-radius:6px;font:inherit;font-size:12.5px;font-weight:600;color:#7D8F80;white-space:nowrap;cursor:pointer}.skip:hover{background:color-mix(in srgb,#7D8F80 14%,transparent)}.skip:disabled{opacity:.5;cursor:default}.dark .skip{color:#c9d6cb}`;
+.nt.dark{--notice-primary:#d6d6d8;--notice-text:#f1f1f2;--notice-on:#202022;background:#242427;color:#ececec;border-color:#4a4a4a}.dark ul,.dark .foot{color:#b4b4b4}.dark .badge{background:#36363a;color:#dedee0}.dark .no{background:transparent;color:#ececec}.dark .bar{background:#444}
+.skip{border:0;background:none;padding:2px 6px;border-radius:6px;font:inherit;font-size:12.5px;font-weight:600;color:var(--notice-primary);white-space:nowrap;cursor:pointer}.skip:hover{background:color-mix(in srgb,var(--notice-primary) 14%,transparent)}@supports (backdrop-filter:blur(12px)){.nt{background:rgba(255,255,255,.88);backdrop-filter:blur(12px)}.nt.dark{background:rgba(36,36,39,.9)}}
+@media (prefers-reduced-transparency:reduce){.nt{background:#fff;backdrop-filter:none}.nt.dark{background:#242427}}
+.skip:disabled{opacity:.5;cursor:default}.dark .skip{color:#dedee0}`;
     const mark=()=>`<span class="badge">${icon('link')}</span>`,shut=()=>`<button class="x" data-a="x" title="${esc(t('side.share.close'))}" aria-label="${esc(t('side.share.close'))}">${icon('x')}</button>`;
     // The gear on the small cards: the setting 「ChatGPT 原生演示链接」, opened in the sidebar.
     const gear=()=>`<button class="x" data-a="set" title="${esc(t('side.share.change'))}" aria-label="${esc(t('side.share.change'))}">${icon('gear')}</button>`;
@@ -1189,7 +1209,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // small arc at each corner that breathes and sways outwards three times, then all fades (the arcs
   // only breathe, in place, with reduced motion).
   const SPOT_CSS=`.cx-spot{position:relative}
-.cx-arc{position:absolute;width:16px;height:16px;border:0 solid #5F7A64;pointer-events:none;animation:cx-arc .9s ease-in-out 3;transition:opacity .35s}
+.cx-arc{position:absolute;width:16px;height:16px;border:0 solid #696970;pointer-events:none;animation:cx-arc .9s ease-in-out 3;transition:opacity .35s}
 .cx-arc.gone{opacity:0}
 .cx-arc.tl{top:-4px;left:-4px;border-top-width:3px;border-left-width:3px;border-top-left-radius:14px;--dx:-4px;--dy:-4px}
 .cx-arc.tr{top:-4px;right:-4px;border-top-width:3px;border-right-width:3px;border-top-right-radius:14px;--dx:4px;--dy:-4px}
@@ -1201,7 +1221,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
     if(!root.querySelector('style[data-cx-spot]')){const s=document.createElement('style');s.dataset.cxSpot='';s.textContent=SPOT_CSS;(root.head||root).append(s);}
     clearTimeout(row.cxSpot);row.querySelectorAll(':scope>.cx-arc').forEach(a=>a.remove());
     row.classList.add('cx-spot');for(const c of ['tl','tr','bl','br']){const a=document.createElement('span');a.className=`cx-arc ${c}`;a.setAttribute('aria-hidden','true');row.append(a);}
-    Object.assign(row.style,{outline:'1.5px solid #7D8F80',outlineOffset:'-1.5px',borderRadius:'10px',background:'color-mix(in srgb,#7D8F80 12%,transparent)'});
+    Object.assign(row.style,{outline:'1.5px solid #7d7d84',outlineOffset:'-1.5px',borderRadius:'10px',background:'color-mix(in srgb,#7d7d84 12%,transparent)'});
     row.cxSpot=setTimeout(()=>{row.querySelectorAll(':scope>.cx-arc').forEach(a=>a.classList.add('gone'));Object.assign(row.style,{outline:'',outlineOffset:'',background:''});
       row.cxSpot=setTimeout(()=>{row.querySelectorAll(':scope>.cx-arc').forEach(a=>a.remove());row.classList.remove('cx-spot');row.style.borderRadius='';},400);},2900);}
   function closeSidebar(){showFormats(false);host.hidden=true;placeDock();}
@@ -1222,13 +1242,13 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   const dui=dockHost.attachShadow({mode:'open'}),D=id=>dui.getElementById(id);
   const kindMenu=[['md','file','dock.md.sub'],['zip','archive','dock.zip.sub'],['html','code',''],['pdf','printer','dock.pdf.sub'],['obsidian','gem','dock.obsidian.sub']];
   // Injected by hand (tests, the live bundle) the buttons stay hidden and need no styles.
-  dui.innerHTML=`<style>${resident?UI.css+UI.pageCss:''}:host([hidden]){display:none!important}</style><div class="cx" id="droot" lang="${I18n.tag}"><div class="dock" id="dock">
+  dui.innerHTML=`<style>${resident?UI.css+UI.pageCss+pageChromeCss:''}:host([hidden]){display:none!important}</style><div class="cx" id="droot" lang="${I18n.tag}"><div class="dock" id="dock">
 <div class="spl pri"><button class="main" id="dSelect" title="${esc(t('dock.selectTip'))}">${icon('list')}<span>${esc(t('dock.select'))}</span></button><button class="arr" data-menu="mSelect" title="${esc(t('dock.quick'))}" aria-haspopup="menu" aria-expanded="false">${icon('chev')}</button>
 <div class="menu" id="mSelect" role="menu" hidden><div class="mlab">${esc(t('dock.quick'))}</div>${['all','mine','answers','none'].map(v=>`<button class="mi" role="menuitem" data-preset="${v}">${esc(t(`dock.preset.${v}`))}</button>`).join('')}<div class="msep"></div><div class="mlab">${esc(t('dock.kindsHint'))}</div>${kindMenu.map(([v,ic,sub])=>`<button class="mi" role="menuitemradio" data-kind="${v}">${icon(ic)}${esc(t(`kind.${v}.menu`))}<small data-sub="${v}">${sub?esc(t(sub)):''}</small><span class="ok">${icon('check')}</span></button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="settings">${icon('gear')}${esc(t('dock.settings'))}</button><div class="mfoot">PageCraft Editor v${version}</div></div></div>
 </div><div class="toast" id="toast" role="status"></div></div>`;
   const closeMenus=()=>{for(const m of dui.querySelectorAll('.menu'))m.hidden=true;for(const b of dui.querySelectorAll('[data-menu]'))b.setAttribute('aria-expanded','false');};
   dui.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-    if(t.dataset.menu){const m=D(t.dataset.menu),open=m.hidden;closeMenus();m.hidden=!open;t.setAttribute('aria-expanded',String(open));if(open)m.querySelector('button')?.focus();return;}
+    if(t.dataset.menu){const m=D(t.dataset.menu),open=m.hidden;closeMenus();m.hidden=!open;t.setAttribute('aria-expanded',String(open));if(open){positionDockMenu();m.querySelector('button')?.focus({preventScroll:true});}return;}
     closeMenus();
     if(t.id==='dSelect')return host.hidden?openSidebar():closeSidebar();
     if(t.dataset.kind)return settings.set({exportKind:t.dataset.kind});
@@ -1279,7 +1299,15 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
       else above(Math.max(side+12,W-box.right));}
     else{s.right=`${side+16}px`;s.bottom='24px';
       if(box){const r=dock.getBoundingClientRect();if(r.left<box.right&&r.right>box.left&&r.top<box.bottom&&r.bottom>box.top)above(side+16);}}
-    positionToast();notice.place();}
+    positionDockMenu();positionToast();notice.place();}
+  function positionDockMenu(){
+    const menu=dui.querySelector('.menu:not([hidden])');if(!menu)return;
+    const anchor=D('dock').getBoundingClientRect(),above=anchor.top-14,below=innerHeight-anchor.bottom-14;
+    const openBelow=above<Math.min(menu.scrollHeight+2,below);
+    Object.assign(menu.style,{top:openBelow?'calc(100% + 6px)':'auto',bottom:openBelow?'auto':'calc(100% + 6px)',maxHeight:Math.max(32,openBelow?below:above)+'px',transform:''});
+    const rect=menu.getBoundingClientRect(),left=Math.min(Math.max(rect.left,8),innerWidth-8-rect.width);
+    menu.style.transform='translateX('+(left-rect.left)+'px)';
+  }
   function positionToast(){const r=D('dock').getBoundingClientRect(),t=D('toast');t.style.right=`${Math.max(8,innerWidth-r.right)}px`;t.style.bottom=`${Math.max(8,innerHeight-r.top+8)}px`;}
   function theme(){const h=document.documentElement,dark=h.classList.contains('dark')||!h.classList.contains('light')&&!!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;$('sb').classList.toggle('dark',dark);D('droot').classList.toggle('dark',dark);}
   const extOf=kind=>({md:'md',zip:'zip',html:cfg().htmlForm==='single'?'html':'html.zip',pdf:'pdf',obsidian:'md'})[kind];
@@ -1368,7 +1396,7 @@ button:focus-visible{outline:2px solid #7D8F80;outline-offset:2px}
   // there until the page has been still for a second (at most 8 seconds): ChatGPT goes on drawing the
   // turns above, which pushes it down, or out of the page; then it is found again. find gives the
   // element again (it may be drawn anew), and that one is outlined.
-  function outline(el){const was=[el.style.outline,el.style.outlineOffset];el.style.outline='3px solid #7D8F80';el.style.outlineOffset='4px';
+  function outline(el){const was=[el.style.outline,el.style.outlineOffset];el.style.outline='3px solid #7d7d84';el.style.outlineOffset='4px';
     setTimeout(()=>{[el.style.outline,el.style.outlineOffset]=was;},2600);}
   async function bringIntoView(find,firstId,quit){
     let marked=null,height=null,calm=0;

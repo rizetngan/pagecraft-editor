@@ -93,6 +93,7 @@ const $ = suffix => host+' >>> '+suffix;
   try {
     const page=await browser.newPage();
     page.setDefaultTimeout(9000);
+    const waitInside=selector=>page.waitForFunction((h,q)=>!!document.querySelector(h)?.shadowRoot?.querySelector(q),{},host,selector);
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.setViewport({width:1280,height:820});
@@ -103,9 +104,44 @@ const $ = suffix => host+' >>> '+suffix;
     await page.$eval('#prompt-textarea',e=>e.value='不能丢失的草稿');
     await page.click('#send');
     await page.click($('#toggle'));
-    await page.waitForSelector($('[data-id="past"]'));
+    await waitInside('[data-id="past"]').catch(async error=>{
+      const observed=await page.$eval(host,h=>({toggle:h.shadowRoot.querySelector('#toggle').outerHTML,status:h.shadowRoot.querySelector('#status').textContent,rows:[...h.shadowRoot.querySelectorAll('#rows button')].map(x=>x.dataset.id),url:location.href,requests:window.requests}));
+      throw new Error(JSON.stringify({observed,errors}),{cause:error});
+    });
     assert.equal(await page.$eval('#native',e=>e.scrollTop),initial,'opening outline never scrolls the message');
     assert.equal(await page.evaluate(()=>requests),1);
+    // Panel glass is contained in the actual dialog, with even padding and opaque foreground controls.
+    const appearance=async()=>page.$eval(host,h=>{
+      const root=h.shadowRoot, panel=root.getElementById('panel'), style=getComputedStyle(panel);
+      const bounds=panel.getBoundingClientRect(), search=root.getElementById('search').getBoundingClientRect();
+      return {blur:style.backdropFilter, background:style.backgroundColor, color:style.color,
+        clip:style.overflow, left:search.left-bounds.left, right:bounds.right-search.right};
+    });
+    const lightGlass=await appearance();
+    const rowLayout=await page.$eval(host,h=>{
+      const root=h.shadowRoot, first=root.querySelector('#rows button');
+      return {columns:getComputedStyle(first).gridTemplateColumns.split(' ').length,
+        ordinal:first.querySelector('.ordinal')?.textContent,
+        count:root.querySelector('#resultCount')?.textContent,
+        headline:getComputedStyle(root.querySelector('h2')).fontSize,
+        label:getComputedStyle(first.querySelector('.label')).fontSize};
+    });
+    assert.match(rowLayout.count,/条消息/);
+    assert.deepEqual([rowLayout.columns,rowLayout.ordinal,rowLayout.headline,rowLayout.label],[3,'01','16px','14px']);
+
+    assert.equal(lightGlass.blur,'blur(16px)');
+    assert.match(lightGlass.background,/rgba\(255, 255, 255, 0\.68\)/);
+    assert.equal(lightGlass.clip,'hidden');
+    assert.ok(Math.abs(lightGlass.left-lightGlass.right)<1 && lightGlass.left<=16,JSON.stringify(lightGlass));
+    await page.evaluate(()=>document.documentElement.className='dark');
+    await page.waitForSelector(host+'.dark');
+    const darkGlass=await appearance();
+    assert.match(darkGlass.background,/rgba\(30, 30, 30, 0\.72\)/);
+    assert.equal(darkGlass.blur,lightGlass.blur);
+    assert.notEqual(darkGlass.color,lightGlass.color);
+    await page.evaluate(()=>document.documentElement.className='light');
+    await page.waitForFunction(sel=>!document.querySelector(sel).classList.contains('dark'),{},host);
+
     assert.equal(await page.$($('[data-id="hidden"]')),null);
     await page.click($('[data-role="user"]'));
     await page.type($('#search'),'复盘');
@@ -149,13 +185,13 @@ const $ = suffix => host+' >>> '+suffix;
     await page.evaluate(()=>document.documentElement.className='dark');
     await page.waitForSelector(host+'.dark');
     await page.evaluate(args=>{document.querySelector('main').insertAdjacentHTML('beforeend',args);},item('m5','assistant','刚生成的回复'));
-    await page.waitForSelector($('[data-id="m5"]'));
+    await waitInside('[data-id="m5"]');
     await page.evaluate(html=>{
       const b=document.getElementById('native');
       b.style.overflowAnchor='none';
       b.insertAdjacentHTML('beforeend','<div id="growing-before" style="height:1000px"></div>'+html+'<div style="height:1800px"></div>');
     },item('reflow-target','user','Message after a late expanding response'));
-    await page.waitForSelector($('[data-id="reflow-target"]'));
+    await waitInside('[data-id="reflow-target"]');
     await page.evaluate(()=>jumps.length=0);
     await page.click($('[data-id="reflow-target"]'));
     await page.evaluate(()=>setTimeout(()=>document.getElementById('growing-before').style.height='2500px',450));
@@ -179,7 +215,7 @@ const $ = suffix => host+' >>> '+suffix;
     await page.waitForFunction(sel=>document.querySelector(sel).shadowRoot.getElementById('panel').hidden,{},host);
     await page.evaluate(()=>failReads=true);
     await page.click($('#toggle'));
-    await page.waitForSelector($('[data-id="b"]'));
+    await waitInside('[data-id="b"]');
     await page.waitForFunction(sel=>document.querySelector(sel).shadowRoot.getElementById('status').textContent.includes('只显示'),{},host);
     assert.equal(await page.$($('[data-id="m1"]')),null);
     await page.setViewport({width:390,height:760});
@@ -189,7 +225,7 @@ const $ = suffix => host+' >>> '+suffix;
     await page.setViewport({width:1280,height:820});
     await page.goto('http://127.0.0.1:'+server.address().port+'/c/lazy');
     await page.click($('#toggle'));
-    await page.waitForSelector($('[data-id="old-first"]'));
+    await waitInside('[data-id="old-first"]');
     await page.$eval('#prompt-textarea',e=>e.value='等待加载时保留的草稿');
     assert.equal(await page.$('[data-message-id="old-first"]'),null);
     assert.equal(await page.$$eval('article',xs=>xs.length),0);
@@ -228,7 +264,7 @@ const $ = suffix => host+' >>> '+suffix;
       });
     },{upper:item('before-loop','assistant','上一个消息'),lower:item('after-loop','assistant','下一个消息')});
     await page.click($('#toggle'));
-    await page.waitForSelector($('[data-id="loop-target"]'));
+    await waitInside('[data-id="loop-target"]');
     await page.$eval($('[data-id="loop-target"]'),btn=>{
       btn.click();
       const first=window.jumps.length;
@@ -269,7 +305,7 @@ const $ = suffix => host+' >>> '+suffix;
         window.jumps.length=0;
       },{ambiguous,mirrored});
       await page.click($('#toggle'));
-      await page.waitForSelector($('[data-id="adjacent-target"]'));
+      await waitInside('[data-id="adjacent-target"]');
       await page.click($('[data-id="adjacent-target"]'));
       if(!ambiguous) {
         await page.waitForSelector('[data-pagecraft-outline-hit][data-chatgpt-search-message-ids="adjacent-target"]');
@@ -301,7 +337,7 @@ const $ = suffix => host+' >>> '+suffix;
         window.jumps.length=0;
       },mode);
       await page.click($('#toggle'));
-      await page.waitForSelector($('[data-id="r1"]'));
+      await waitInside('[data-id="r1"]');
       await page.click($('[data-id="r1"]'));
       if(mode==='progress'||mode==='deep') {
         const expected=mode==='deep'?9:2;
@@ -344,7 +380,7 @@ const $ = suffix => host+' >>> '+suffix;
       }}};
     });
     await page.click($('#toggle'));
-    await page.waitForSelector($('[data-id="earlier"]'));
+    await waitInside('[data-id="earlier"]');
     await page.click($('[data-id="earlier"]'));
     await page.waitForSelector('[data-pagecraft-outline-hit][data-message-id="earlier"]',{timeout:16000});
     assert.equal(await page.$eval($('#status'),el=>el.dataset.historySteps),'1');
@@ -373,7 +409,7 @@ const $ = suffix => host+' >>> '+suffix;
       }}};
     });
     await page.click($('#toggle'));
-    await page.waitForSelector($('[data-id="target"]'));
+    await waitInside('[data-id="target"]');
     await page.click($('[data-id="target"]'));
     await page.waitForSelector('[data-pagecraft-outline-hit][data-message-id="target"]',{timeout:19000});
     assert.equal(await page.evaluate(()=>window.dispatches),1,'the native command must not be repeated');
@@ -400,7 +436,7 @@ const $ = suffix => host+' >>> '+suffix;
       }}};
     });
     await page.click($('#toggle'));
-    await page.waitForSelector($('[data-id="target"]'));
+    await waitInside('[data-id="target"]');
     await page.click($('[data-id="target"]'));
     await page.waitForSelector('[data-pagecraft-outline-hit][data-message-id="target"]',{timeout:19000});
     assert.equal(await page.$eval($('#status'),el=>el.dataset.historySteps),'1');
@@ -427,7 +463,7 @@ const $ = suffix => host+' >>> '+suffix;
       jumps.length=0;
     });
     await page.click($('#toggle'));
-    await page.waitForSelector($('[data-id="gap-target"]'));
+    await waitInside('[data-id="gap-target"]');
     await page.click($('[data-id="gap-target"]'));
     await page.waitForSelector('[data-pagecraft-outline-hit][data-message-id="gap-target"]');
     assert.equal(await page.$eval($('#status'),el=>el.dataset.mountBridge),'true');
@@ -446,7 +482,7 @@ const $ = suffix => host+' >>> '+suffix;
       };}};
     });
     await page.click($('#toggle'));
-    await page.waitForSelector($('[data-id="final-answer"]'));
+    await waitInside('[data-id="final-answer"]');
     assert.equal(await page.$($('[data-id="process"]')),null,'reasoning disclosure is not a jumpable answer');
     assert.equal(await page.$($('[data-id="tool-image"]')),null,'an exported tool image is not a standalone directory reply');
     assert.equal(await page.$($('[data-id="preamble"]')),null,'an explicitly marked thinking preamble is not a reply');
@@ -547,7 +583,7 @@ const $ = suffix => host+' >>> '+suffix;
         exact:item('target-native','user',sticky||docked?'<div style="height:1720px">继续</div>':'继续'),remount,followBottom,sticky,docked,offscreen});
       await page.$eval('#prompt-textarea',el=>el.value='直接定位时保留草稿');
       await page.click($('#toggle'));
-      await page.waitForSelector($('[data-id="target-native"]'));
+      await waitInside('[data-id="target-native"]');
       assert.equal(await page.$('[data-message-id="target-native"]'),null,'exact ID not in DOM before native navigation');
       await page.click($('[data-id="target-native"]'));
       await page.waitForSelector('[data-message-id="target-native"][data-pagecraft-outline-hit]');

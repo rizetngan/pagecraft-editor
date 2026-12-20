@@ -1,3 +1,4 @@
+import {localChrome,localGlass} from './local-html-ui-theme.mjs';
 import {placeAnchored} from './local-html-anchors.mjs';
 // Layout controls live outside the document body and never enter the exported source.
 export function mountGutter(doc,{layout,commit,flush,note,resolveExtras,extra,signal,onState,insertMenu,moreCommands}){
@@ -6,25 +7,27 @@ export function mountGutter(doc,{layout,commit,flush,note,resolveExtras,extra,si
  host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;z-index:2147483645!important;display:block!important;pointer-events:none!important;';
  const shadow=host.attachShadow({mode:'closed'}), css=doc.createElement('style');
  css.textContent=`
- :host{font:13px system-ui,sans-serif;color:#202b3a}
+ ${localChrome}
+ :host{font:13px system-ui,sans-serif}
  [hidden]{display:none!important}
  .g,.insert,.menu,.line,.hint{position:fixed;box-sizing:border-box;pointer-events:auto}
- .g{display:flex;align-items:center;gap:2px;padding:2px;border:1px solid #cbd6e4;border-radius:7px;background:#ffffff;box-shadow:0 2px 8px #14281b23}
- button{font:inherit;color:#202b3a;border:0;border-radius:5px;background:transparent;min-height:23px;cursor:pointer}
- button:hover,button:focus-visible{background:#eaf2ff;color:#245bc5}
- button:focus-visible{outline:2px solid #326bdf;outline-offset:1px}
+ .g{display:flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--pc-border);border-radius:7px;background:var(--pc-solid);box-shadow:0 2px 8px rgba(0,0,0,.14)}
+ button{font:inherit;color:var(--pc-ink);border:0;border-radius:5px;background:transparent;min-height:23px;cursor:pointer}
+ button:hover,button:focus-visible{background:var(--pc-hover);color:var(--pc-ink)}
+ button:focus-visible{outline:2px solid var(--pc-focus);outline-offset:1px}
  .g button{width:24px;padding:0;font-weight:700;font-size:15px;line-height:1}
  .g .drag{cursor:grab;touch-action:none;user-select:none}
  .g .drag:active{cursor:grabbing}
- .insert{height:24px;width:25px;border:1px solid #9ab9ee;border-radius:6px;background:#ffffff;font-size:17px;line-height:1;padding:0}
- .menu{display:grid;min-width:145px;max-width:210px;max-height:calc(100vh - 16px);overflow:auto;padding:4px;border:1px solid #cbd6e4;border-radius:9px;background:#ffffff;box-shadow:0 8px 24px #14281b2d}
- .menu button{text-align:left;padding:5px 9px;white-space:nowrap}
- .menu .danger{color:#a43636}
- .line{height:2px;border-radius:1px;background:#326bdf;pointer-events:none}
- .line:before{content:'';position:absolute;left:0;top:-3px;width:8px;height:8px;border:2px solid #326bdf;border-radius:50%;background:#fbfdf9}
- .hint{pointer-events:none;font-size:11px;background:#245bc5;color:#fff;padding:3px 7px;border-radius:5px;white-space:nowrap}
+ .insert{height:24px;width:25px;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-solid);font-size:17px;line-height:1;padding:0}
+ .menu{display:grid;min-width:min(145px,calc(100vw - 16px));max-width:210px;max-height:calc(100vh - 16px);overflow:auto;padding:8px;border:1px solid var(--pc-border);border-radius:14px;background:var(--pc-solid);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+ .menu button{text-align:left;padding:5px 9px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+ .menu .danger{color:var(--pc-danger)}
+ .line{height:2px;border-radius:1px;background:var(--pc-focus);pointer-events:none}
+ .line:before{content:'';position:absolute;left:0;top:-3px;width:8px;height:8px;border:2px solid var(--pc-focus);border-radius:50%;background:var(--pc-solid)}
+ .hint{pointer-events:none;font-size:11px;background:var(--pc-key);color:var(--pc-on);padding:3px 7px;border-radius:5px;white-space:nowrap}
  .place{pointer-events:auto;height:auto;width:auto;padding:4px 8px;font-size:12px}
  @media (forced-colors:active){.line{background:Highlight}}
+ ${localGlass('.menu')}
  `;
  function btn(label,aria,cls,action){
    const button=doc.createElement('button');button.type='button';button.textContent=label;button.className=cls;button.title=aria;button.setAttribute('aria-label',aria);button.dataset.gesture=action;return button;

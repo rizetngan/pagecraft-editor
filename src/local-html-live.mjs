@@ -1,3 +1,4 @@
+import {localChrome} from './local-html-ui-theme.mjs';
 import {parseFragment} from 'parse5';
 import {inspect,field,dropArrayItem,component,editText,patches,removeBlock,swapImage,blocks} from './local-html-engine.mjs';
 import {diffChars} from 'diff';
@@ -179,7 +180,7 @@ function locateKnown(target,data){
 function makeNotice(doc,fn){
  const box=doc.createElement('div');box.style.cssText='all:initial;position:fixed;right:12px;bottom:12px;z-index:2147483646;display:block;color-scheme:light dark;';
  const shadow=box.attachShadow({mode:'closed'});
- const style=doc.createElement('style');style.textContent=':host{color:#202b3a;font:12px system-ui,sans-serif}aside{box-sizing:border-box;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:min(620px,calc(100vw - 24px));padding:8px 9px;background:#fff;border:1px solid #cbd6e4;border-radius:11px;box-shadow:0 6px 24px #24375924}b{color:#45566c;padding:0 3px}button{font:inherit;border:1px solid transparent;border-radius:7px;background:#f5f7fb;color:#202b3a;padding:6px 8px;cursor:pointer}button[hidden]{display:none}button:hover:enabled{background:#eaf2ff;color:#245bc5}button:disabled{opacity:.45;cursor:default}.solid,.solid:hover:enabled{background:#326bdf;color:#fff}span{display:block;pointer-events:none;position:absolute;right:0;bottom:calc(100% + 7px);width:max-content;max-width:min(310px,calc(100vw - 24px));padding:5px 8px;border-radius:6px;background:#223147;color:#f7faff;line-height:1.45}span:empty{display:none}button:focus-visible{outline:2px solid #326bdf}';
+ const style=doc.createElement('style');style.textContent=localChrome+':host{font:12px system-ui,sans-serif}aside{box-sizing:border-box;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:min(620px,calc(100vw - 24px));padding:8px;background:var(--pc-solid);border:1px solid var(--pc-border);border-radius:14px;box-shadow:var(--pc-shadow)}b{color:var(--pc-muted);padding:0 3px}button{font:inherit;border:1px solid transparent;border-radius:8px;background:var(--pc-field);color:var(--pc-ink);padding:6px 8px;cursor:pointer}button[hidden]{display:none}button:hover:enabled{background:var(--pc-hover)}button:disabled{opacity:.45;cursor:default}.solid,.solid:hover:enabled{background:var(--pc-key);color:var(--pc-on)}span{display:block;pointer-events:none;position:absolute;right:0;bottom:calc(100% + 7px);width:max-content;max-width:min(310px,calc(100vw - 24px));box-sizing:border-box;padding:8px;border-radius:14px;background:var(--pc-key);color:var(--pc-on);line-height:1.45;overflow-wrap:anywhere}span:empty{display:none}button:focus-visible{outline:2px solid var(--pc-focus);outline-offset:1px}';
  const aside=doc.createElement('aside');shadow.append(style,aside);
  const title=doc.createElement('b');title.textContent='原页编辑';aside.append(title);
  const status=doc.createElement('span');status.setAttribute('role','status');
@@ -211,7 +212,7 @@ export function startLive(doc,raw,bom,name,{graphEditorUrl=globalThis.chrome?.ru
  }
  const graphs=mountLocalGraphs(doc,{layout,commit:commitDocs,flush:finish,note,signal:abort.signal,editorUrl:graphEditorUrl});
  const layoutStyle=doc.createElement('style');
- layoutStyle.textContent='[data-ce-moving-block]{outline:2px dashed #326bdf!important;outline-offset:2px!important}';
+ layoutStyle.textContent='[data-ce-moving-block]{outline:2px dashed currentColor!important;outline-offset:2px!important}';
  doc.documentElement.append(layoutStyle);
  const managed=el=>[...model.values()].filter(x=>x.kind==='document'&&x.ref.el.contains(el))
    .sort((a,b)=>a.ref.el===b.ref.el?0:a.ref.el.contains(b.ref.el)?1:-1)[0]?.ref;

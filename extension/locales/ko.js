@@ -49,6 +49,9 @@
   'fileName.prefix': '접두어 - 제목',
 
   'set.heading': '설정',
+  'set.options.export': "내보내기",
+  'set.options.interface': "읽기 및 인터페이스",
+  'set.options.moreExport': "추가 내보내기 설정",
   'set.on': '켜짐',
   'set.off': '꺼짐',
   'set.saveAs': '내보낼 때마다 저장 위치 선택',

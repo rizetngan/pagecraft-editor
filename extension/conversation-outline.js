@@ -258,35 +258,42 @@
   const shadow = host.attachShadow({mode: 'open'});
   shadow.innerHTML = `<style>
     :host{all:initial;position:fixed;top:112px;right:var(--outline-right,16px);z-index:2147483600;pointer-events:none;
-      --bg:#fff;--text:#222722;--muted:#5e6a61;--line:#e3e7e3;--soft:#f3f6f3;--accent:#365944;--selected:#e6eee8;
-      color:var(--text);font:13px/1.48 system-ui,sans-serif;color-scheme:light}
-    :host(.dark){--bg:#252925;--text:#ebefeb;--muted:#bac5bc;--line:#414941;--soft:#303830;--accent:#c6dfca;--selected:#36483b;color-scheme:dark}
+      --bg:#f9f9f9;--glass:rgb(255 255 255 / .68);--text:#1c1c1c;--muted:#525252;--line:rgb(0 0 0 / .12);--soft:rgb(128 128 128 / .10);--accent:#242424;--selected:rgb(116 116 116 / .20);--edge:14px;--row-inset:7px;
+      color:var(--text);font:14px/1.5 system-ui,"Segoe UI","Microsoft YaHei UI",sans-serif;color-scheme:light}
+    :host(.dark){--bg:#242424;--glass:rgb(30 30 30 / .72);--text:#f4f4f4;--muted:#cecece;--line:rgb(255 255 255 / .16);--soft:rgb(210 210 210 / .10);--accent:#f4f4f4;--selected:rgb(228 228 228 / .17);color-scheme:dark}
     :host([hidden]),[hidden]{display:none!important}
     button,input{font:inherit;color:inherit;box-sizing:border-box}
     button{cursor:pointer;background:none;border:0;padding:0}
     button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     #toggle{margin-left:auto;display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:7px 11px;
-      background:var(--bg);box-shadow:0 3px 14px #0001;pointer-events:auto;font-weight:600}
+      background:var(--bg);box-shadow:0 2px 9px #0001;pointer-events:auto;font-weight:600}
     #toggle:hover,.icon:hover{background:var(--soft)}
     #panel{display:flex;flex-direction:column;width:min(320px,calc(100vw - var(--outline-right,16px) - 16px));max-height:min(52vh,450px);
-      margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:15px;box-shadow:0 12px 34px #0002;pointer-events:auto;overflow:hidden;box-sizing:border-box}
-    header{display:flex;align-items:center;gap:5px;padding:10px 12px 7px}
-    h2{font-size:14px;margin:0;flex:1}
-    .icon{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;color:var(--muted)}
+      margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 9px 26px #0002;pointer-events:auto;overflow:hidden;box-sizing:border-box}
+    @supports (backdrop-filter:blur(1px)){#panel{background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}}
+    @media(prefers-reduced-transparency:reduce),(forced-colors:active){#panel{backdrop-filter:none;background:var(--bg)}}
+    header{display:flex;align-items:center;gap:6px;padding:10px var(--edge) 8px}
+    h2{font-size:16px;line-height:1.4;font-weight:650;margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+    #resultCount{font-size:11px;line-height:1.35;color:var(--muted);font-variant-numeric:tabular-nums;text-align:end;overflow-wrap:anywhere;max-width:34%}
+    .icon{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:7px;color:var(--muted)}
     svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-    #search{margin:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:6px 9px;min-height:30px}
-    #filters{display:flex;gap:4px;padding:7px 12px}
-    #filters button{padding:3px 8px;border-radius:7px;color:var(--muted);white-space:nowrap}
+    .searchbox{position:relative;margin:0 var(--edge)}
+    .searchbox svg{position:absolute;top:50%;left:9px;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+    #search{width:100%;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:6px 9px 6px 31px;min-height:34px}
+    #search::placeholder{color:var(--muted);opacity:1}
+    #filters{display:flex;gap:3px;margin:8px var(--edge) 6px;padding:2px;border:1px solid var(--line);border-radius:9px}
+    #filters button{flex:1;min-width:0;padding:4px 5px;border-radius:7px;color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
     #filters button:hover,#rows button:hover{background:var(--soft)}
     #filters button[aria-pressed=true],#rows button[aria-current=true]{background:var(--selected);color:var(--accent)}
-    #rows{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 6px 5px}
-    #rows button{display:flex;align-items:baseline;text-align:left;gap:7px;width:100%;padding:7px 8px;border-radius:8px}
-    #rows small{flex:none;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
-    #rows .label{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+    #rows{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 calc(var(--edge) - var(--row-inset)) 10px}
+    #rows button{display:grid;grid-template-columns:minmax(2ch,auto) minmax(3ch,24%) minmax(0,1fr);align-items:baseline;text-align:start;column-gap:8px;width:100%;min-height:33px;padding:6px var(--row-inset);border-radius:8px}
+    #rows small{min-width:0;overflow-wrap:anywhere;color:var(--muted);font-size:11px;line-height:1.5;font-variant-numeric:tabular-nums}
+    #rows .ordinal{min-width:2.4ch}
+    #rows .label{min-width:0;font-size:14px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
     #empty,#status:not(:empty){margin:0;padding:8px 12px;color:var(--muted);font-size:12px}
-    #progress{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line)}
-    #status:not(:empty){flex:1}
-    #stop,#see-preview{margin-right:9px;padding:4px 7px;border-radius:7px;background:var(--soft);color:var(--accent);white-space:nowrap}
+    #progress{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line)}
+    #status:not(:empty){flex:1 1 12em;min-width:0;overflow-wrap:anywhere}
+    #stop,#see-preview{margin-right:9px;padding:4px 7px;border-radius:7px;background:var(--soft);color:var(--accent);white-space:normal;overflow-wrap:anywhere;max-width:calc(100% - 20px)}
     #excerpt{margin:0;padding:8px 12px;overflow:auto;overscroll-behavior:contain;max-height:34vh;border-top:1px solid var(--line)}
     #excerpt p{margin:0 0 5px;color:var(--muted);font-size:11px}
     #excerpt pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -294,10 +301,10 @@
     @media(max-height:430px){:host{top:52px}#panel{max-height:46vh}}
     </style>
     <button type="button" id="toggle" aria-controls="panel" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h9M7 10h9M7 15h9M3.5 5h.1M3.5 10h.1M3.5 15h.1"/></svg><span></span></button>
-    <section id="panel" aria-labelledby="title" hidden><header><h2 id="title"></h2>
+    <section id="panel" aria-labelledby="title" hidden><header><h2 id="title"></h2><span id="resultCount"></span>
     <button type="button" class="icon" id="refresh"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M16 9a6 6 0 1 0-1 4M16 4v5h-5"/></svg></button>
     <button type="button" class="icon" id="close"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
-    <input id="search" type="search" autocomplete="off" spellcheck="false"><div id="filters" role="group"></div>
+    <div class="searchbox"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false"></div><div id="filters" role="group"></div>
     <p id="empty" hidden></p><div id="rows"></div><div id="progress" hidden><div id="status" role="status" aria-live="polite"></div><button type="button" id="stop" hidden></button><button type="button" id="see-preview" hidden></button></div><section id="excerpt" hidden><p></p><pre tabindex="0"></pre></section></section>`;
   document.documentElement.append(host);
   const $ = id => shadow.getElementById(id);
@@ -346,7 +353,7 @@
     const style = document.createElement('style');
     const token = 'pc-outline-' + Math.random().toString(36).slice(2);
     const attr = 'data-pagecraft-outline-hit';
-    style.textContent = `[${attr}="${token}"]{outline:2px solid #749782!important;outline-offset:-2px!important}`;
+    style.textContent = `[${attr}="${token}"]{outline:2px solid #808080!important;outline-offset:-2px!important}`;
     document.head.append(style);
     el.setAttribute(attr, token);
     marked = {remove: () => {
@@ -376,6 +383,8 @@
     const result = rows().map((row, i) => ({...row, order: i+1})).filter(row =>
       (filter === 'all' || filter === row.role) && terms.every(word => row.label.toLocaleLowerCase().includes(word)));
     for (const button of $('filters').children) button.setAttribute('aria-pressed', String(button.dataset.role === filter));
+    const countLabel = I18n.t('count.messages', result.length);
+    if ($('resultCount').textContent !== countLabel) $('resultCount').textContent = countLabel;
     $('empty').hidden = !!result.length;
     $('empty').textContent = terms.length || filter !== 'all' ? noMatch() : noRows();
     const key = JSON.stringify(result.map(({id, role, label, order}) => [id, role, label, order]));
@@ -389,11 +398,13 @@
           btn = document.createElement('button');
           btn.type = 'button';
           btn.dataset.id = row.id;
-          btn.innerHTML = '<small></small><span class="label"></span>';
+          btn.innerHTML = '<small class="ordinal"></small><small class="role-label"></small><span class="label"></span>';
         }
         const label = row.label || message();
-        const prefix = `${row.order} · ${row.role === 'user' ? mine() : replies()}`;
-        if (btn.firstChild.textContent !== prefix) btn.firstChild.textContent = prefix;
+        const number = String(row.order).padStart(2, '0');
+        const role = row.role === 'user' ? mine() : replies();
+        if (btn.children[0].textContent !== number) btn.children[0].textContent = number;
+        if (btn.children[1].textContent !== role) btn.children[1].textContent = role;
         if (btn.lastChild.textContent !== label) btn.lastChild.textContent = label;
         btn.title = label;
         if (btn !== before) list.insertBefore(btn, before);
@@ -928,7 +939,10 @@
     if (!enabled && !panel.hidden) close();
     host.style.setProperty('--outline-right', `${Math.max(16, innerWidth - edge + 16)}px`);
     const root = document.documentElement;
-    host.classList.toggle('dark', root.classList.contains('dark') || (!root.classList.contains('light') && theme.matches));
+    const preference = root.dataset.theme;
+    const isDark = preference === 'dark' || (preference !== 'light' &&
+      (root.classList.contains('dark') || (!root.classList.contains('light') && theme.matches)));
+    host.classList.toggle('dark', isDark);
     if (!panel.hidden) {refreshDom(); render();}
   }
   function queue() {
@@ -944,7 +958,7 @@
       [...record.addedNodes, ...record.removedNodes].some(node => node.dataset?.archiveOwned)
     )) queue();
   });
-  observer.observe(document.documentElement, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['class','hidden','aria-hidden','data-mode','data-message-author-role','data-message-id','data-chatgpt-search-message-ids','data-chatgpt-selection-message-id','data-turn','data-user-message-bubble','data-chatgpt-assistant-response','data-markdown-text-style','data-message-content']});
+  observer.observe(document.documentElement, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['class','data-theme','hidden','aria-hidden','data-mode','data-message-author-role','data-message-id','data-chatgpt-search-message-ids','data-chatgpt-selection-message-id','data-turn','data-user-message-bubble','data-chatgpt-assistant-response','data-markdown-text-style','data-message-content']});
   for (const event of ['resize','popstate','pageshow']) addEventListener(event, queue);
   for (const event of ['wheel','pointerdown','keydown','touchstart']) addEventListener(event, cancelJump, {capture:true,passive:true});
   theme.addEventListener('change', queue);

@@ -26,9 +26,11 @@
 html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;background:#e8e8eb;color:#0d0d0d;font:14px/1.65 ${SANS}}
 #pdf-doc{width:${PAGE.width - 2 * PAGE.side}mm;margin:16px auto 40px;padding:${PAGE.top}mm ${PAGE.side}mm;background:#fff;box-shadow:0 2px 14px #0002;overflow-wrap:break-word}
-#pdf-bar{position:sticky;top:0;z-index:1;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 16px;background:#172330;color:#fff;font:13px/1.5 ${SANS}}
-#pdf-bar button{padding:6px 14px;border:0;border-radius:6px;background:#10a37f;color:#fff;font:inherit;cursor:pointer}#pdf-bar button:disabled{opacity:.5}
-#pdf-bar .hint{color:#c5ccd6;font-size:12px}
+#pdf-bar{position:sticky;top:0;z-index:1;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 16px;background:#f5f5f5;color:#242424;border-bottom:1px solid #d9d9d9;font:13px/1.5 ${SANS}}
+#pdf-bar button{padding:6px 14px;border:0;border-radius:8px;background:#262626;color:#fff;font:inherit;cursor:pointer}#pdf-bar button:disabled{opacity:.5}
+#pdf-bar .hint{color:#555;font-size:12px}
+#pdf-bar button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media (prefers-color-scheme:dark){#pdf-bar{background:#262626;color:#f2f2f2;border-bottom-color:#454545}#pdf-bar button{background:#e7e7e7;color:#222}#pdf-bar .hint{color:#cacaca}}
 @media print{body{background:#fff}#pdf-doc{width:auto;margin:0;padding:0;box-shadow:none}#pdf-bar{display:none}}
 .doc-head{margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid #e3e3e3}
 .doc-head h1{margin:0 0 4px;font-size:22px;line-height:1.35}

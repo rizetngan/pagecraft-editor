@@ -49,6 +49,9 @@
   'fileName.prefix': '前綴 - 標題',
 
   'set.heading': '設定',
+  'set.options.export': "匯出",
+  'set.options.interface': "閱讀與介面",
+  'set.options.moreExport': "更多匯出設定",
   'set.on': '開',
   'set.off': '關',
   'set.saveAs': '每次匯出時選擇儲存位置',

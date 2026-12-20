@@ -27,8 +27,8 @@ code{font:12.5px ui-monospace,Consolas,monospace;background:var(--bg);border-rad
 .see details summary{cursor:pointer;font-weight:600}
 .row{display:flex;gap:10px;align-items:center}
 .row+.row{margin-top:8px}
-.pic{width:44px;height:33px;border-radius:6px;flex:none;background:linear-gradient(135deg,var(--tint),var(--acc))}
-.pic.b{background:linear-gradient(135deg,var(--pri),var(--tint))}
+.pic{width:44px;height:33px;border-radius:6px;flex:none;background:var(--tint);border:1px solid var(--line)}
+.pic.b{background:var(--acc)}
 table.t{border-collapse:collapse;width:100%}
 table.t td{border:1px solid var(--line);padding:5px 7px;vertical-align:middle}
 .note{font-size:12.5px;color:var(--muted);margin-top:14px;line-height:1.65}
@@ -37,19 +37,19 @@ table.t td{border:1px solid var(--line);padding:5px 7px;vertical-align:middle}
 .foot{font-size:12px;color:var(--muted);text-align:center;margin-top:24px}
 /* ChatGPT 原生演示链接: three choices side by side, each with a drawn picture of what it gives. */
 .cmp3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 0}
-#learning-link .pts{list-style:disc;padding-left:18px}#learning-link .pts li::marker{color:#7D8F80}
+#learning-link .pts{list-style:disc;padding-left:18px}#learning-link .pts li::marker{color:var(--pri)}
 @media (max-width:640px){.cmp3{grid-template-columns:1fr}}
 .mock{margin:10px 0 2px;border-radius:12px;background:var(--surface);border:1px solid var(--line);padding:10px;font-size:11.5px;line-height:1.5;color:var(--muted);min-height:96px;box-sizing:border-box}
 .mock .bar{height:6px;border-radius:3px;background:var(--line);margin:4px 0}
 .mock .bar.s{width:60%}.mock .bar.m{width:80%}
-.shot{height:44px;border-radius:8px;background:linear-gradient(135deg,var(--tint),var(--acc));opacity:.8}
+.shot{height:44px;border-radius:8px;background:var(--tint);border:1px solid var(--line);opacity:.8}
 .lk{color:var(--pri);text-decoration:underline}
 .ib{display:inline-grid;place-items:center;width:12px;height:12px;border:1px solid var(--muted);border-radius:50%;font:600 8px Georgia,serif;margin-left:3px;vertical-align:1px}
-.askmock{margin-top:10px;max-width:300px;margin-left:auto;border:1px solid color-mix(in srgb,#7D8F80 35%,var(--surface));border-radius:14px;padding:10px 12px;background:var(--surface);font-size:12px;line-height:1.5;box-shadow:0 6px 18px rgba(74,74,72,.12)}
+.askmock{margin-top:10px;max-width:300px;margin-left:auto;border:1px solid color-mix(in srgb,var(--pri) 35%,var(--surface));border-radius:14px;padding:10px 12px;background:var(--surface);font-size:12px;line-height:1.5;box-shadow:0 6px 18px rgba(74,74,72,.12)}
 .askmock b{display:block;font-size:12.5px;margin-bottom:6px}
 .askmock .btns{display:flex;gap:6px;margin:8px 0 6px}
-.askmock .btns span{border-radius:999px;padding:3px 10px;font-weight:600;font-size:11.5px;border:1px solid color-mix(in srgb,#7D8F80 40%,var(--surface))}
-.askmock .btns span:first-child{background:#7D8F80;color:#fff;border-color:#7D8F80}
+.askmock .btns span{border-radius:999px;padding:3px 10px;font-weight:600;font-size:11.5px;border:1px solid color-mix(in srgb,var(--pri) 40%,var(--surface))}
+.askmock .btns span:first-child{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
 .askmock .ck{color:var(--muted);font-size:11.5px}
 /* Each picture: the exported file, then what opening its link shows. */
 .mock.flow{min-height:0;padding:10px 10px 12px}
@@ -68,7 +68,7 @@ table.t td{border:1px solid var(--line);padding:5px 7px;vertical-align:middle}
 .wbody .bar{background:color-mix(in srgb,var(--line) 80%,var(--bg))}
 .ub{margin:4px 0 6px auto;width:50%;height:9px;border-radius:6px;background:var(--tint)}
 .card{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:6px 7px;margin:6px 0}
-.card.on{box-shadow:0 0 0 2px #7D8F80}
+.card.on{box-shadow:0 0 0 2px var(--pri)}
 .ct{font-style:italic;font-size:11px;color:var(--text)}
 .viz{display:block;width:100%;height:auto;margin:3px 0;fill:none;stroke:var(--acc);stroke-width:1.6;stroke-linejoin:round}
 .ctl{display:flex;align-items:center;gap:6px;font-size:9px;color:var(--pri)}
@@ -78,7 +78,7 @@ table.t td{border:1px solid var(--line);padding:5px 7px;vertical-align:middle}
 .gone::before{content:"✕ "}
 .small{margin-top:8px;max-width:300px;margin-left:auto;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--surface);font-size:12px;display:flex;align-items:center;gap:8px}
 .small .g{margin-left:auto;opacity:.7}
-.small .pb{height:4px;border-radius:4px;background:color-mix(in srgb,#7D8F80 18%,var(--surface));margin-top:6px}.small .pb i{display:block;width:60%;height:100%;border-radius:4px;background:#7D8F80}
+.small .pb{height:4px;border-radius:4px;background:color-mix(in srgb,var(--pri) 18%,var(--surface));margin-top:6px}.small .pb i{display:block;width:60%;height:100%;border-radius:4px;background:var(--pri)}
 </style></head>
 <body data-page="help">
 <main class="help">

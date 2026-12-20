@@ -1,3 +1,4 @@
+import {localChrome,localGlass} from './local-html-ui-theme.mjs';
 import {placeAnchored} from './local-html-anchors.mjs';
 // Table-only interaction chrome, detached from the source document.
 export function mountTableEdges(doc,{tools,run,signal,blocked}){
@@ -6,18 +7,20 @@ export function mountTableEdges(doc,{tools,run,signal,blocked}){
  host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;z-index:2147483645!important;pointer-events:none!important';
  const root=host.attachShadow({mode:'closed'}), css=doc.createElement('style');
  css.textContent=`
- :host{font:13px system-ui,sans-serif;color:#202b3a}
+ ${localChrome}
+ :host{font:13px system-ui,sans-serif}
  [hidden]{display:none!important}
  button{color:inherit;font:inherit;cursor:pointer;border:0;background:transparent;border-radius:5px}
- button:focus-visible{outline:2px solid #326bdf}
+ button:focus-visible{outline:2px solid var(--pc-focus)}
  .edge,.menu,.cue{position:fixed;box-sizing:border-box}
- .edge,.menu{pointer-events:auto;background:#fff;border:1px solid #cbd6e4;box-shadow:0 2px 8px #25486d21}
- .edge{font:bold 14px system-ui;min-height:20px;min-width:23px;padding:0 4px;color:#326bdf}
- .edge:hover,.menu button:hover{background:#eaf2ff;color:#245bc5}
- .menu{display:grid;gap:2px;padding:4px;border-radius:8px;min-width:115px}
- .menu button{text-align:left;padding:5px 8px;white-space:nowrap}
- .menu button[data-danger]{color:#a43434}
- .cue{pointer-events:none;background:#326bdf;border-radius:2px}
+ .edge,.menu{pointer-events:auto;background:var(--pc-solid);border:1px solid var(--pc-border);box-shadow:0 2px 8px rgba(0,0,0,.13)}
+ .edge{font:bold 14px system-ui;min-height:20px;min-width:23px;padding:0 4px;color:var(--pc-focus)}
+ .edge:hover,.menu button:hover{background:var(--pc-hover);color:var(--pc-ink)}
+ .menu{display:grid;gap:2px;padding:8px;border-radius:14px;min-width:min(115px,calc(100vw - 16px));overflow:auto}
+ .menu button{text-align:left;padding:5px 8px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+ .menu button[data-danger]{color:var(--pc-danger)}
+ .cue{pointer-events:none;background:var(--pc-focus);border-radius:2px}
+ ${localGlass('.menu')}
  `;
  const button=(name,label,action)=>{const b=doc.createElement('button');b.type='button';b.textContent=name;b.title=label;b.setAttribute('aria-label',label);b.onclick=action;return b;};
  const menu=doc.createElement('div');menu.className='menu';menu.setAttribute('role','group');

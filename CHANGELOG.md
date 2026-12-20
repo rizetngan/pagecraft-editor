@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.9 · A clearer outline and settings layout
+
+- Use a neutral frosted surface for the conversation outline and compact menus, while keeping large reading and editing surfaces solid.
+- Give outline text, message numbers and role labels distinct visual levels, and show the current result count without changing message jumps.
+- Group the full settings page by task. Keep all existing controls, and let labels, controls and menus reflow when windows are narrow or zoomed.
+- No new extension permissions. Exported content and draft behavior are unchanged.
+
 ## 1.14.6 · Reliable jumps in long ChatGPT conversations
 
 - Load older turns in bounded sections until the original question or reply is available, then jump to that exact message.

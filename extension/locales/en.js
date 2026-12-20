@@ -52,6 +52,9 @@
 
   // Settings (toolbar panel, sidebar, settings tab)
   'set.heading': 'Settings',
+  'set.options.export': "Export",
+  'set.options.interface': "Reading & interface",
+  'set.options.moreExport': "More export options",
   'set.on': 'On',
   'set.off': 'Off',
   'set.saveAs': 'Choose where to save on every export',

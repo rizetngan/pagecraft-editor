@@ -49,6 +49,9 @@
   'fileName.prefix': '前缀 - 标题',
 
   'set.heading': '设置',
+  'set.options.export': "导出",
+  'set.options.interface': "阅读与界面",
+  'set.options.moreExport': "更多导出设置",
   'set.on': '开',
   'set.off': '关',
   'set.saveAs': '每次导出时选择保存位置',
