@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.13 · Native Chinese interface fonts (QA)
+
+- Prefer the operating system’s Chinese font for PageCraft’s own controls, with locale-aware fallbacks.
+- Keep existing text metrics, document content, code editor fonts, and exported typography unchanged.
+
 ## 1.14.12 · Keep expanded summaries readable
 
 - Use locale-aware fonts in the expanded outline summary and draw only complete lines at scroll edges.

@@ -261,6 +261,8 @@
     :host{all:initial;position:fixed;top:112px;right:var(--outline-right,16px);z-index:2147483600;pointer-events:none;
       --bg:#f9f9f9;--glass:rgb(255 255 255 / .68);--text:#1c1c1c;--muted:#525252;--line:rgb(0 0 0 / .12);--soft:rgb(128 128 128 / .10);--accent:#242424;--selected:rgb(116 116 116 / .20);--edge:14px;--row-inset:7px;--scroll-thumb:#8d8d8d;--scroll-track:#e6e6e6;
       color:var(--text);font:14px/1.5 system-ui,"Segoe UI","Microsoft YaHei UI",sans-serif;color-scheme:light}
+    :host([lang="zh-CN"]){font-family:${I18n.cjkFonts('zh_CN')},system-ui,sans-serif}
+    :host([lang="zh-TW"]){font-family:${I18n.cjkFonts('zh_TW')},system-ui,sans-serif}
     :host(.dark){--bg:#242424;--glass:rgb(30 30 30 / .72);--text:#f4f4f4;--muted:#cecece;--line:rgb(255 255 255 / .16);--soft:rgb(210 210 210 / .10);--accent:#f4f4f4;--selected:rgb(228 228 228 / .17);--scroll-thumb:#929292;--scroll-track:#404040;color-scheme:dark}
     :host([hidden]),[hidden]{display:none!important}
     button,input{font:inherit;color:inherit;box-sizing:border-box}

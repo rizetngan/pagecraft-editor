@@ -211,6 +211,8 @@
   color:var(--text);font:13.5px/1.45 Roboto,"Segoe UI",${I18n.cjkFonts()},system-ui,sans-serif;-webkit-font-smoothing:antialiased;text-align:left}
 .cx.dark{--bg:#1c1c1c;--surface:#242424;--text:#f2f2f2;--tint:#303030;--line:rgb(255 255 255 / .15);--pri:#e6e6e6;--onpri:#202020;--acc:#525252;--pri-deep:#e6e6e6;--glass:rgb(35 35 35 / .76);color-scheme:dark}
 .cx *,.cx *::before,.cx *::after{box-sizing:border-box}
+.cx:lang(zh-CN){font-family:${I18n.cjkFonts('zh_CN')},system-ui,sans-serif}
+.cx:lang(zh-TW){font-family:${I18n.cjkFonts('zh_TW')},system-ui,sans-serif}
 .cx button,.cx select,.cx input{font:inherit;color:inherit}
 .cx button{cursor:pointer}
 .cx [hidden]{display:none!important}
@@ -296,6 +298,8 @@
 .cx .lab b>.info,.cx .lab b>.beta{margin-inline-start:4px;vertical-align:middle}
 .cx .info[data-help]{cursor:pointer}
 .tipbox{position:fixed;z-index:2147483647;left:0;top:0;max-width:min(280px,calc(100vw - 16px));white-space:pre-line;overflow-wrap:anywhere;background:#292929;color:#f5f5f5;font:12px/1.6 Roboto,"Segoe UI",${I18n.cjkFonts()},system-ui,sans-serif;padding:8px 11px;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.28);pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
+.tipbox:lang(zh-CN){font-family:${I18n.cjkFonts('zh_CN')},system-ui,sans-serif}
+.tipbox:lang(zh-TW){font-family:${I18n.cjkFonts('zh_TW')},system-ui,sans-serif}
 .tipbox.show{opacity:1;transform:none}
 .cx .xmsg{margin:10px 12px 0;padding:8px 11px;border-radius:12px;background:color-mix(in srgb,var(--pri) 12%,var(--surface));font-size:12px;white-space:pre-wrap}
 .cx .xmsg.err{background:color-mix(in srgb,var(--err) 11%,var(--surface))}

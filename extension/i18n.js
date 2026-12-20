@@ -63,7 +63,7 @@
   // The same text in every language, to read back files exported in any of them.
   const every=key=>[...new Set(LOCALES.map(l=>tables()[l]?.[key]??tables().en?.[key]).filter(v=>typeof v==='string'))];
 
-  const cjkFonts=()=>CJK[locale]||CJK.zh_CN;
+  const cjkFonts=(selected=locale)=>CJK[selected]||CJK.zh_CN;
   // The texts whose keys start with prefix, in the current language (English where it has none):
   // what an exported page carries to draw its cards.
   const subset=prefix=>{const all=tables(),out={};for(const k of Object.keys(all.en||{}))if(k.startsWith(prefix))out[k]=all[locale]?.[k]??all.en[k];return out;};

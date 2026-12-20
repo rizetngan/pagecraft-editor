@@ -183,9 +183,9 @@
   }
 
   const CSS = [
-    ':host{position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;color:#242426;font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:light;--bg:#f7f7f8;--panel:#fff;--line:#e5e5e7;--muted:#616166;--text:#232325;--accent:#424246;--accent-soft:#eeeeef;--on-accent:#fff;--danger:#b64f49;--glass:rgba(255,255,255,.86);--glass-edge:#d8d8dc;--shadow:0 8px 26px #1a1a2024}',
+    ':host{position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;color:#242426;font:14px/1.45 var(--pc-workbench-ui-font,Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);color-scheme:light;--bg:#f7f7f8;--panel:#fff;--line:#e5e5e7;--muted:#616166;--text:#232325;--accent:#424246;--accent-soft:#eeeeef;--on-accent:#fff;--danger:#b64f49;--glass:rgba(255,255,255,.86);--glass-edge:#d8d8dc;--shadow:0 8px 26px #1a1a2024}',
     ':host(.dark){color-scheme:dark;--bg:#19191b;--panel:#222224;--line:#36363a;--muted:#b0b0b5;--text:#f1f1f2;--accent:#d6d6d8;--accent-soft:#303033;--on-accent:#202022;--danger:#e28a82;--glass:rgba(36,36,39,.88);--glass-edge:#515157;--shadow:0 8px 28px #0007}',
-    '*{box-sizing:border-box}button,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.38;cursor:default}',
+    '*{box-sizing:border-box}button,textarea{font:inherit}input:not(.source-editor),select{font-family:var(--pc-workbench-ui-font,revert)}button{cursor:pointer}button:disabled{opacity:.38;cursor:default}',
     '.shell{position:absolute;inset:0;display:grid;grid-template-rows:62px auto minmax(0,1fr);background:var(--bg);color:var(--text);overflow:hidden}',
     '.top{grid-row:1;display:flex;align-items:center;gap:12px;padding:0 20px;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.025);z-index:2}',
     '.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1}.mark{width:30px;height:30px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:16px}.title{font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub{font-size:11px;color:var(--muted);margin-top:2px}',
@@ -222,6 +222,11 @@
     const host=doc.createElement('div');
     host.dataset.archiveOwned='editor-workbench';
     host.className=root.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'';
+    // Prefer the selected language's native UI fonts on CJK platforms. This
+    // property is scoped to workbench chrome and does not cross the preview iframe.
+    if(/^(zh_CN|zh_TW)$/.test(I18n?.locale||'')&&I18n.cjkFonts){
+      host.style.setProperty('--pc-workbench-ui-font',I18n.cjkFonts()+',Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif');
+    }
     const shadow=host.attachShadow({mode:'open'});
     const modeButton=(mode,key,icon)=>'<button class="btn icon" data-action="mode-'+mode+'" title="'+esc(t(key))+'" aria-label="'+esc(t(key))+'"'+(mode==='closed'?'':' aria-pressed="false"')+'>'+icon+'</button>';
     const exportKinds=[['md',t('editor.export.md')],['zip',t('editor.export.zip')],['html',t('editor.export.html')],['html-theme',t('kind.htmlTheme.side')],['pdf',t('editor.export.pdf')],['obsidian',t('editor.export.obsidian')]];
@@ -458,7 +463,7 @@
       status.style.cssText='margin:0;padding:8px 14px;font-size:12px';status.setAttribute('role','status');
       status.textContent=t('editor.vector.loading');
       dialog.setAttribute('aria-label',t('editor.vector.edit'));
-      dialog.style.cssText='box-sizing:border-box;padding:0;border:1px solid var(--glass-edge);border-radius:13px;color:var(--text);background:var(--panel);color-scheme:'+current.theme+';width:min(1060px,calc(100vw - 42px));max-height:90vh;overflow:auto;font:14px system-ui';
+      dialog.style.cssText='box-sizing:border-box;padding:0;border:1px solid var(--glass-edge);border-radius:13px;color:var(--text);background:var(--panel);color-scheme:'+current.theme+';width:min(1060px,calc(100vw - 42px));max-height:90vh;overflow:auto;font:14px var(--pc-workbench-ui-font,system-ui)';
       bar.style.cssText='padding:10px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line)';
       controls.style.cssText='padding:6px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap';
       stage.style.cssText='max-height:61vh;min-height:96px;overflow:auto;padding:10px;display:block;overscroll-behavior:contain';
