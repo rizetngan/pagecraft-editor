@@ -149,6 +149,10 @@
   function css(){return `
 html,body{margin:0}
 body.cx{background:var(--surface)}
+/* Keep long localized selections readable without changing other fields. */
+body[data-page=popup].cx .xrow:is([data-row=exportKind],[data-row=language])>select.fs{
+  flex:0 1 auto;width:max-content;max-width:100%;
+}
 body[data-page=popup]{width:360px;max-width:100%}
 .xhd{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}
 .xhd b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px;font-weight:600}

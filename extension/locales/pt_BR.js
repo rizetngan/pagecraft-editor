@@ -9,6 +9,8 @@
   'side.outline.noMatch': "Nenhuma mensagem encontrada.",
   'side.outline.noRows': "Ainda não há mensagens nesta conversa.",
   'side.outline.scrollMore': "Role para baixo para ver mais",
+  'side.outline.expandSummary': "Abrir resumo {0}",
+  'side.outline.summaryBack': "Voltar ao índice",
   'side.outline.loading': "Carregando mensagens anteriores…",
   'side.outline.partial': "Apenas mensagens já carregadas pelo ChatGPT são exibidas.",
   'side.outline.refresh': "Atualizar índice",

@@ -9,6 +9,8 @@
   'side.outline.noMatch': "一致するメッセージはありません。",
   'side.outline.noRows': "この会話にはまだ移動できるメッセージがありません。",
   'side.outline.scrollMore': "下にスクロールしてさらに表示",
+  'side.outline.expandSummary': "メッセージ {0} の概要を開く",
+  'side.outline.summaryBack': "目次に戻る",
   'side.outline.loading': "以前のメッセージを読み込み中…",
   'side.outline.partial': "ChatGPT が読み込んだメッセージのみ表示しています。",
   'side.outline.refresh': "目次を更新",

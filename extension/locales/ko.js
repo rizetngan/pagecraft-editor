@@ -9,6 +9,8 @@
   'side.outline.noMatch': "일치하는 메시지가 없습니다.",
   'side.outline.noRows': "이 대화에는 아직 이동할 메시지가 없습니다.",
   'side.outline.scrollMore': "아래로 스크롤하여 더 보기",
+  'side.outline.expandSummary': "메시지 {0} 요약 열기",
+  'side.outline.summaryBack': "목록으로 돌아가기",
   'side.outline.loading': "이전 메시지를 불러오는 중…",
   'side.outline.partial': "ChatGPT에서 불러온 메시지만 표시합니다.",
   'side.outline.refresh': "목차 새로고침",

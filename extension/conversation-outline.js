@@ -75,7 +75,8 @@
         [...el.childNodes].some(node => node.nodeType === 3 && text(node.textContent)))) return null;
     if (roles.size !== 1) return null;
     const role = [...roles][0];
-    return { id, role, label: text(candidates.map(node=>node.innerText).join(' ') || el.innerText).slice(0,150),
+    const fullLabel = text(candidates.map(node=>node.innerText).join(' ') || el.innerText);
+    return { id, role, label: fullLabel.slice(0,150), fullLabel,
       anchor: el, priority: el.getAttribute('data-message-id') === id ? 3 : directIds(el).length ? 2 : 1 };
   }
   function sourceNodes() {
@@ -298,9 +299,24 @@
     #more{display:flex;justify-content:center;align-items:center;gap:5px;flex:0 0 auto;margin:0 var(--edge);padding:5px 0 6px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;text-align:center}
     #more svg{width:12px;height:12px;flex:none}
     @media(max-height:560px){#more{display:none}}
-    #rows button{display:grid;grid-template-columns:minmax(2ch,auto) minmax(3ch,24%) minmax(0,1fr);align-items:baseline;text-align:start;column-gap:8px;width:100%;min-height:33px;padding:6px var(--row-inset);border-radius:8px}
+    #rows .entry{display:grid;grid-template-columns:minmax(0,1fr) 27px;align-items:start}
+    #rows button[data-id]{display:grid;grid-template-columns:minmax(2.4ch,max-content) minmax(6.6ch,max-content) minmax(0,1fr);align-items:baseline;text-align:start;column-gap:8px;width:100%;min-height:33px;padding:6px var(--row-inset);border-radius:8px}
     #rows small{min-width:0;overflow-wrap:anywhere;color:var(--muted);font-size:11px;line-height:1.5;font-variant-numeric:tabular-nums}
     #rows .ordinal{min-width:2.4ch}
+    #rows .role-label{white-space:nowrap}
+    #rows .summary-toggle{margin:3px 2px 0 0;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--muted)}
+    #rows .summary-toggle svg{width:14px;height:14px}
+    #panel[data-summary-open] :is(.searchbox,#filters,#empty,#list-shell,#more,#progress,#excerpt){display:none!important}
+    #summary-view{display:flex;flex-direction:column;min-height:0;gap:8px;padding:0 var(--edge) 9px}
+    #summary-back{align-self:flex-start;flex:none;display:flex;align-items:center;gap:5px;color:var(--muted);padding:4px 7px;border-radius:6px;font-size:12px}
+    #summary-back:hover{background:var(--soft)}
+    #summary-back svg{width:13px;height:13px;flex:none}
+    #summary-body{min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:2px 4px 6px 1px;
+      scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
+    #summary-text{margin:0;overflow-wrap:anywhere;white-space:pre-wrap;line-height:22px;
+      font-family:var(--summary-font),system-ui,sans-serif;clip-path:inset(var(--line-cut-start,0px) 0 var(--line-cut-end,0px))}
+    :host([lang^="zh"]) #summary-text{line-break:strict}
+    @media(forced-colors:active){#summary-body{scrollbar-color:auto}}
     #rows .label{min-width:0;font-size:14px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
     #empty,#status:not(:empty){margin:0;padding:8px 12px;color:var(--muted);font-size:12px}
     #progress{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line)}
@@ -312,6 +328,8 @@
     @media(max-width:620px){:host{top:72px}#panel{max-height:42vh}}
     @media(max-height:430px){:host{top:8px}#toggle{padding-block:4px}#panel{max-height:min(68dvh,calc(100dvh - 134px));margin-top:5px}
       header{padding-block:3px}#filters{margin-block:4px 3px}#search{min-height:30px;padding-block:4px}#rows{padding-bottom:3px}}
+    @media(max-height:285px){#panel[data-summary-open]>header{display:none}
+      #summary-view{gap:4px;padding-top:4px;padding-bottom:5px}}
     </style>
     <button type="button" id="toggle" aria-controls="panel" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h9M7 10h9M7 15h9M3.5 5h.1M3.5 10h.1M3.5 15h.1"/></svg><span></span></button>
     <section id="panel" aria-labelledby="title" hidden><header><h2 id="title"></h2><span id="resultCount"></span>
@@ -319,23 +337,27 @@
     <button type="button" class="icon" id="close"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
     <div class="searchbox"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false"></div><div id="filters" role="group"></div>
     <p id="empty" hidden></p><div id="list-shell"><div id="rows"></div><div id="rail" aria-hidden="true" hidden><div id="thumb"></div></div></div>
-    <div id="more" hidden><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg><span></span></div><div id="progress" hidden><div id="status" role="status" aria-live="polite"></div><button type="button" id="stop" hidden></button><button type="button" id="see-preview" hidden></button></div><section id="excerpt" hidden><p></p><pre tabindex="0"></pre></section></section>`;
+    <div id="more" hidden><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg><span></span></div><div id="progress" hidden><div id="status" role="status" aria-live="polite"></div><button type="button" id="stop" hidden></button><button type="button" id="see-preview" hidden></button></div><section id="excerpt" hidden><p></p><pre tabindex="0"></pre></section>
+    <section id="summary-view" hidden><button type="button" id="summary-back"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m9.5 4-4 4 4 4"/></svg><span></span></button><div id="summary-body" tabindex="0"><p id="summary-text"></p></div></section></section>`;
   document.documentElement.append(host);
   const $ = id => shadow.getElementById(id);
   const toggle = $('toggle'), panel = $('panel'), search = $('search'), list = $('rows'), status = $('status');
   const more = $('more'), rail = $('rail'), thumb = $('thumb');
-  let hintDismissed = false;
+  const summaryBody = $('summary-body'), summaryText = $('summary-text');
+  let hintDismissed = false, summaryFor = '', summaryListY = 0, lastSummaryWidth = -1;
   const filterLabels = {all, user: mine, assistant: replies};
   let locale;
   function localize() {
     if (locale === I18n.locale) return;
     locale = I18n.locale;
     host.lang = I18n.tag;
+    host.style.setProperty('--summary-font', I18n.cjkFonts());
     toggle.querySelector('span').textContent = $('title').textContent = title();
     $('stop').textContent = t('side.stop');
     $('see-preview').textContent = previewLabel();
     $('excerpt').firstChild.textContent = previewNote();
     $('stop').title = t('side.stopTip');
+    $('summary-back').lastElementChild.textContent = t('side.outline.summaryBack');
     more.lastElementChild.textContent = t('side.outline.scrollMore');
     search.placeholder = searchLabel();
     search.setAttribute('aria-label', searchLabel());
@@ -411,7 +433,17 @@
     thumb.style.height = size + 'px';
     thumb.style.top = Math.round((track - size) * Math.max(0, Math.min(1, list.scrollTop / extent))) + 'px';
   }
-  const outlineResize = new ResizeObserver(updateOutlineScroll);
+  function updateSummaryButtons(force = false) {
+    if (panel.hidden || summaryFor || (!force && list.clientWidth === lastSummaryWidth)) return;
+    lastSummaryWidth = list.clientWidth;
+    for (const entry of list.children) {
+      const label = entry.firstElementChild.lastElementChild;
+      const action = entry.lastElementChild;
+      action.hidden = label.scrollHeight <= label.clientHeight + 1 && entry.dataset.long !== 'true';
+    }
+  }
+  const outlineResize = new ResizeObserver(() => {updateOutlineScroll(); updateSummaryButtons();});
+  document.fonts?.ready.then(() => {if (host.isConnected) updateSummaryButtons(true);});
   outlineResize.observe(list);
   list.addEventListener('scroll', () => {
     if (list.scrollTop > 1) hintDismissed = true;
@@ -447,7 +479,7 @@
     // streaming) visible without rebuilding the index on each token.
     if (!index) return [...dom.values()].filter(row=>!processOnly.has(row.id));
     const keys = new Set(index.map(row => row.id));
-    return [...index.map(row => ({...row, label: dom.get(row.id)?.label || row.label})),
+    return [...index.map(row => ({...row, label: dom.get(row.id)?.label || row.label, fullLabel: dom.get(row.id)?.fullLabel || row.fullLabel})),
       ...[...dom.values()].filter(row => !keys.has(row.id)&&!processOnly.has(row.id))];
   }
   function render() {
@@ -460,19 +492,26 @@
     if ($('resultCount').textContent !== countLabel) $('resultCount').textContent = countLabel;
     $('empty').hidden = !!result.length;
     $('empty').textContent = terms.length || filter !== 'all' ? noMatch() : noRows();
-    const key = JSON.stringify(result.map(({id, role, label, order}) => [id, role, label, order]));
-    if (key !== renderKey) {
+    const key = JSON.stringify(result.map(({id, role, label, order, fullLabel}) => [id, role, label, order, (fullLabel?.length || 0) > label.length]));
+    const changed = key !== renderKey;
+    if (changed) {
       renderKey = key;
-      const existing = new Map([...list.children].map(btn => [btn.dataset.id, btn]));
+      const existing = new Map([...list.children].map(entry => [entry.firstElementChild.dataset.id, entry]));
       let before = list.firstChild;
       for (const row of result) {
-        let btn = existing.get(row.id);
-        if (!btn) {
-          btn = document.createElement('button');
-          btn.type = 'button';
-          btn.dataset.id = row.id;
-          btn.innerHTML = '<small class="ordinal"></small><small class="role-label"></small><span class="label"></span>';
+        let entry = existing.get(row.id);
+        if (!entry) {
+          entry = document.createElement('div');
+          entry.className = 'entry';
+          entry.innerHTML = '<button type="button"><small class="ordinal"></small><small class="role-label"></small><span class="label"></span></button><button type="button" class="summary-toggle" aria-controls="summary-view" hidden><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg></button>';
+          entry.firstElementChild.dataset.id = row.id;
+          entry.lastElementChild.dataset.summaryId = row.id;
         }
+        const btn = entry.firstElementChild;
+        entry.dataset.long = String((row.fullLabel?.length || 0) > row.label.length);
+        const expandLabel = t('side.outline.expandSummary',row.order);
+        entry.lastElementChild.setAttribute('aria-label',expandLabel);
+        entry.lastElementChild.title = expandLabel;
         const label = row.label || message();
         const number = String(row.order).padStart(2, '0');
         const role = row.role === 'user' ? mine() : replies();
@@ -480,13 +519,17 @@
         if (btn.children[1].textContent !== role) btn.children[1].textContent = role;
         if (btn.lastChild.textContent !== label) btn.lastChild.textContent = label;
         btn.title = label;
-        if (btn !== before) list.insertBefore(btn, before);
-        before = btn.nextSibling;
+        if (entry !== before) list.insertBefore(entry, before);
+        before = entry.nextSibling;
         existing.delete(row.id);
       }
       for (const btn of existing.values()) btn.remove();
     }
-    for (const btn of list.children) btn.setAttribute('aria-current', String(btn.dataset.id === selected));
+    for (const entry of list.children) {
+      const btn = entry.firstElementChild;
+      btn.setAttribute('aria-current', String(btn.dataset.id === selected));
+    }
+    updateSummaryButtons(changed);
     updateStatus();
     updateOutlineScroll();
   }
@@ -525,7 +568,10 @@
       const seen = new Set();
       processOnly=nonAnswerRecordIds(data.raw);
       index = data.messages.filter(row => normalizeRole(row.role) && row.id && !processOnly.has(row.id) && !seen.has(row.id) && seen.add(row.id))
-        .map(row => ({id: row.id, role: row.role, label: text(row.summary || row.md).slice(0,150), body: String(row.md || row.summary || '')}));
+        .map(row => {
+          const fullLabel = text(row.summary || row.md);
+          return {id: row.id, role: row.role, label: fullLabel.slice(0,150), fullLabel, body: String(row.md || row.summary || '')};
+        });
     } catch {
       // The live page is still navigable if the existing conversation reader
       // fails. Do not disclose request details or show stale results.
@@ -540,6 +586,7 @@
     }
   }
   function close(focus = false) {
+    closeSummary(false);
     panel.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
     fetcher?.abort();
@@ -968,6 +1015,7 @@
     (id && list.querySelector(`button[data-id="${CSS.escape(id)}"]`) || search).focus({preventScroll:true});
   };
   $('refresh').onclick = () => {
+    closeSummary(false);
     stopJump(); clearPreview(); refreshDom(); jumpState = null; void loadIndex();
   };
   search.oninput = render;
@@ -977,14 +1025,69 @@
     filter = button.dataset.role;
     render();
   };
+  // Clip the paint of incomplete lines, not the scroll box or its contents.
+  // The scrollbar, selection, keyboard scrolling and every line stay available.
+  function syncSummaryLines() {
+    if (!summaryFor || panel.hidden) return;
+    const style = getComputedStyle(summaryBody), line = parseFloat(getComputedStyle(summaryText).lineHeight);
+    const gutter = parseFloat(style.paddingTop) || 0;
+    const height = summaryText.offsetHeight;
+    const top = Math.max(0, summaryBody.scrollTop - gutter);
+    const bottom = Math.min(height, summaryBody.scrollTop + summaryBody.clientHeight - gutter);
+    let start = 0, end = 0;
+    if (line > 0 && summaryBody.scrollHeight > summaryBody.clientHeight) {
+      const firstWholeLine = Math.ceil(Math.max(0,top - 0.25) / line) * line;
+      const lastWholeLine = bottom >= height - 0.25 ? height : Math.floor((bottom + 0.25) / line) * line;
+      if (lastWholeLine - firstWholeLine >= line - 0.25) {
+        start = firstWholeLine;
+        end = Math.max(0,height - lastWholeLine);
+      }
+    }
+    for (const [side,value] of [['start',start],['end',end]]) {
+      const key = '--line-cut-' + side, length = value + 'px';
+      if (summaryText.style.getPropertyValue(key) !== length) summaryText.style.setProperty(key,length);
+    }
+  }
+  const summaryResize = new ResizeObserver(syncSummaryLines);
+  summaryResize.observe(summaryBody);
+  summaryResize.observe(summaryText);
+  summaryBody.addEventListener('scroll', syncSummaryLines, {passive:true});
+  function closeSummary(focus) {
+    if (!summaryFor) return;
+    const id = summaryFor;
+    summaryFor = '';
+    delete panel.dataset.summaryOpen;
+    $('summary-view').hidden = true;
+    summaryText.textContent = '';
+    list.scrollTop = summaryListY;
+    updateOutlineScroll();
+    updateSummaryButtons(true);
+    if (focus) (list.querySelector(`button[data-summary-id="${CSS.escape(id)}"]:not([hidden])`) || search).focus({preventScroll:true});
+  }
+  $('summary-back').onclick = () => closeSummary(true);
   list.onclick = event => {
+    const action = event.target.closest('button[data-summary-id]');
+    if (action) {
+      const row = rows().find(value => value.id === action.dataset.summaryId);
+      if (!row) return;
+      summaryListY = list.scrollTop;
+      summaryFor = row.id;
+      panel.dataset.summaryOpen = '';
+      $('summary-view').hidden = false;
+      summaryText.textContent = row.fullLabel || row.label;
+      summaryBody.scrollTop = 0;
+      syncSummaryLines();
+      summaryBody.focus({preventScroll:true});
+      return;
+    }
     const button = event.target.closest('button[data-id]');
     if (button) void jump(button.dataset.id);
   };
   shadow.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !panel.hidden) {
       event.stopPropagation();
-      close(true);
+      if (summaryFor) closeSummary(true);
+      else close(true);
     }
   });
 
@@ -1026,7 +1129,7 @@
   // Listen for SPA/split changes while collapsed; read message bodies only
   // while the user has the outline expanded. Coalesce streaming mutations.
   const observer = new MutationObserver(records => {
-    if (!host.isConnected) {observer.disconnect(); editorResize.disconnect(); outlineResize.disconnect(); return;}
+    if (!host.isConnected) {observer.disconnect(); editorResize.disconnect(); outlineResize.disconnect(); summaryResize.disconnect(); return;}
     if (currentPath !== path() || !panel.hidden || records.some(record =>
       record.target === document.documentElement ||
       /^(editor-workbench|fast-text)$/.test(record.target.dataset?.archiveOwned || '') ||

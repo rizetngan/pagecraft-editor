@@ -143,6 +143,70 @@ const $ = suffix => host+' >>> '+suffix;
       await page.screenshot({path:process.env.PC_OUTLINE_FIT_SHOT,clip});
     }
     await page.setViewport({width:1280,height:820});
+    // Opening an expanded summary is separate from jumping, and restores
+    // keyboard focus and the list to their previous positions.
+    const fixtureLong = '本月销售复盘：先分开看新客和复购，再对照不同渠道的成交变化。短视频的互动量提升了，成交却集中在少数素材上，后续要拆开看开场、核心卖点和行动引导，避免把单次活动的波动当成长期趋势。下轮保留表现稳定的版本，小范围验证两个新卖点，记录曝光、加购和成交，再把结果补进素材台账。复盘时还要核对样本数，并补充对应的原始素材和上线时间。';
+    await page.setViewport({width:360,height:740,deviceScaleFactor:2});
+    await page.goto('http://127.0.0.1:'+server.address().port+'/c/sample');
+    await page.evaluate(full=>{
+      FastTextExporter.loadConversation=async()=>({messages:[
+        {id:'m1',role:'user',summary:'复盘上个月的销售'},
+        {id:'summary-sample',role:'assistant',summary:full},
+        ...Array.from({length:7},(_,i)=>({id:'more'+i,role:'assistant',summary:'补充消息 '+i}))
+      ]});
+      window.jumps.length=0;
+    },fixtureLong);
+    await page.click($('#toggle'));
+    await page.waitForSelector($('button[data-summary-id="summary-sample"]:not([hidden])'));
+    const expanded=async()=>page.$eval(host,h=>h.shadowRoot.getElementById('summary-view').hidden===false);
+    const capture=async suffix=>{
+      if(!process.env.PC_SUMMARY_SHOT)return;
+      const clip=await page.$eval(host,h=>{
+        const p=h.shadowRoot.querySelector('#panel').getBoundingClientRect();
+        return {x:p.left-8,y:p.top-49,width:p.width+16,height:p.height+57};
+      });
+      await page.screenshot({path:process.env.PC_SUMMARY_SHOT+'-'+suffix+'.png',clip});
+    };
+    await capture('list');
+    await page.click($('button[data-summary-id="summary-sample"]'));
+    assert.ok(await expanded());
+    assert.equal(await page.$eval($('#summary-body'),e=>e.textContent),fixtureLong);
+    assert.equal(await page.evaluate(()=>window.jumps.length),0);
+    // At the short-window boundary, clipping must affect only incomplete
+    // lines, and scrolling to the end must still reveal the last whole line.
+    for (const [width,height,theme] of [[360,740,'light'],[320,280,'dark'],[320,220,'light']]) {
+      await page.setViewport({width,height,deviceScaleFactor:2});
+      await page.evaluate(theme=>document.documentElement.className=theme,theme);
+      await page.waitForFunction((h,d)=>document.querySelector(h).classList.contains('dark')===d,{},host,theme==='dark');
+      const measure = () => page.$eval(host,h=>{
+        const s=h.shadowRoot,b=s.getElementById('summary-body'),p=s.getElementById('summary-text');
+        const font=getComputedStyle(p);
+        const start=parseFloat(p.style.getPropertyValue('--line-cut-start'))||0;
+        const end=parseFloat(p.style.getPropertyValue('--line-cut-end'))||0;
+        return {line:parseFloat(font.lineHeight),font:font.fontFamily,top:b.scrollTop,body:b.clientHeight,content:p.offsetHeight,extent:b.scrollHeight-b.clientHeight,start,end,
+          raw:p.textContent,remaining:p.offsetHeight-start-end};
+      });
+      await page.$eval($('#summary-body'),b=>{b.scrollTop=0});
+      const fresh=await measure();
+      assert.ok(fresh.raw===fixtureLong&&fresh.font.includes('Microsoft YaHei'),JSON.stringify(fresh));
+      assert.ok(fresh.remaining>=fresh.line&&fresh.body>=fresh.line,JSON.stringify(fresh));
+      if(fresh.extent>0){
+        await page.$eval($('#summary-body'),b=>{b.scrollTop=7});
+        await page.waitForFunction(h=>parseFloat(document.querySelector(h).shadowRoot.getElementById('summary-text').style.getPropertyValue('--line-cut-start'))>0,{},host);
+        const middle=await measure();
+        assert.equal(middle.start%middle.line,0,JSON.stringify(middle));
+        if(middle.end>0)assert.equal((middle.content-middle.end)%middle.line,0,JSON.stringify(middle));
+        await page.$eval($('#summary-body'),b=>{b.scrollTop=b.scrollHeight});
+        await page.waitForFunction(h=>parseFloat(document.querySelector(h).shadowRoot.getElementById('summary-text').style.getPropertyValue('--line-cut-end'))===0,{},host);
+        assert.ok((await measure()).raw.endsWith('上线时间。'));
+      }
+    }
+    await page.setViewport({width:360,height:740,deviceScaleFactor:2});await page.$eval($('#summary-body'),b=>{b.scrollTop=0});
+    await capture('expanded');
+    await page.keyboard.press('Escape');
+    assert.equal(await expanded(),false);
+    assert.equal(await page.$eval(host,h=>h.shadowRoot.activeElement?.dataset.summaryId),'summary-sample');
+    assert.equal(await page.evaluate(()=>window.jumps.length),0);
     // Re-start the existing end-to-end jump matrix with clean fixture state.
     await page.goto('http://127.0.0.1:'+server.address().port+'/c/sample');
     await page.evaluate(()=>{const n=document.querySelector('#native'); n.scrollTo({top:n.scrollHeight,behavior:'instant'});jumps.length=0;});
@@ -152,7 +216,7 @@ const $ = suffix => host+' >>> '+suffix;
     await page.click('#send');
     await page.click($('#toggle'));
     await waitInside('[data-id="past"]').catch(async error=>{
-      const observed=await page.$eval(host,h=>({toggle:h.shadowRoot.querySelector('#toggle').outerHTML,status:h.shadowRoot.querySelector('#status').textContent,rows:[...h.shadowRoot.querySelectorAll('#rows button')].map(x=>x.dataset.id),url:location.href,requests:window.requests}));
+      const observed=await page.$eval(host,h=>({toggle:h.shadowRoot.querySelector('#toggle').outerHTML,status:h.shadowRoot.querySelector('#status').textContent,rows:[...h.shadowRoot.querySelectorAll('#rows button[data-id]')].map(x=>x.dataset.id),url:location.href,requests:window.requests}));
       throw new Error(JSON.stringify({observed,errors}),{cause:error});
     });
     assert.equal(await page.$eval('#native',e=>e.scrollTop),initial,'opening outline never scrolls the message');
@@ -166,7 +230,7 @@ const $ = suffix => host+' >>> '+suffix;
     });
     const lightGlass=await appearance();
     const rowLayout=await page.$eval(host,h=>{
-      const root=h.shadowRoot, first=root.querySelector('#rows button');
+      const root=h.shadowRoot, first=root.querySelector('#rows button[data-id]');
       return {columns:getComputedStyle(first).gridTemplateColumns.split(' ').length,
         ordinal:first.querySelector('.ordinal')?.textContent,
         count:root.querySelector('#resultCount')?.textContent,
@@ -192,7 +256,7 @@ const $ = suffix => host+' >>> '+suffix;
     assert.equal(await page.$($('[data-id="hidden"]')),null);
     await page.click($('[data-role="user"]'));
     await page.type($('#search'),'复盘');
-    assert.deepEqual(await page.$$($('#rows button')).then(async hs=>Promise.all(hs.map(h=>h.evaluate(e=>e.dataset.id)))),['m1','m3']);
+    assert.deepEqual(await page.$$($('#rows button[data-id]')).then(async hs=>Promise.all(hs.map(h=>h.evaluate(e=>e.dataset.id)))),['m1','m3']);
     await page.click($('[data-id="m3"]'));
     await page.waitForSelector('[data-message-id="m3"][data-pagecraft-outline-hit]');
     assert.equal(await page.$('[data-message-id="m1"][data-pagecraft-outline-hit]'),null);

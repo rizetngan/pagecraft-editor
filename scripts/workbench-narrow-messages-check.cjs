@@ -1,61 +1,36 @@
-const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path'), http=require('node:http'), puppeteer=require('puppeteer-core');
-const dir=path.resolve(__dirname,'../extension');
-const scripts=['locales/en.js','i18n.js','marked.min.js','dil-render.js','diagram-model.js','diagram-bridge.js','html-export.js','editor-workbench.js'];
-// Recreate the observed native app-frame width, scroll container and composer
-// layout using synthetic content. No account or source conversation is touched.
-const html=`<!doctype html><meta charset="utf-8"><style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;font:16px system-ui}#root{--codex-window-zoom:1}
-[data-app-shell-frame]{display:flex;flex-direction:column;background:#f8f8f8}
-[data-app-shell-workspace]{flex:1;display:flex;min-height:0;min-width:0}
-[data-app-shell-left-panel-appearance]{width:270px;background:#eee;flex:none;padding:15px}
-[data-app-shell-main-surface]{flex:1;min-width:0;display:flex;flex-direction:column}
-header{padding:14px}.thread-scroll-container{min-height:0;flex:1;overflow:auto;position:relative}
-article{padding:36px 18px;max-width:768px;margin:auto;border-bottom:1px solid #ddd}
-.card{background:white;border:1px solid #ccc;border-radius:14px;padding:20px}
-[data-thread-scroll-footer]{position:relative;padding:10px 14px;flex:none}
-form{max-width:768px;border:1px solid #ccc;border-radius:20px;margin:0 auto;background:#fff;display:flex;gap:6px;padding:6px}
-textarea{flex:1;min-width:0;resize:none;border:0;font:inherit}
-@media(max-width:1000px){[data-app-shell-left-panel-appearance]{display:none}}
-</style><div id="root"><div data-app-shell-frame data-app-shell-sidebar-open="true" style="width:calc(100vw / var(--codex-window-zoom) - var(--debug-panel-width, 0px));height:calc(100svh / var(--codex-window-zoom));zoom:var(--codex-window-zoom)"><div data-app-shell-workspace><aside data-app-shell-left-panel-appearance>ChatGPT<br>Chat history</aside><main data-app-shell-main-surface><header>Example conversation</header><div class="thread-scroll-container" role="region" aria-label="Conversation">${Array.from({length:16},(_,i)=>'<article data-chatgpt-search-message-ids="m'+i+'"><div class="card"><b>Original message '+i+'</b><p>'+('A synthetic reply with enough words to wrap. ').repeat(9)+'</p></div></article>').join('')}</div><div data-thread-scroll-footer><form><textarea class="ProseMirror" aria-label="Ask ChatGPT" placeholder="Ask ChatGPT"></textarea><button id="send" type="button">Send</button></form></div></main></div></div></div>`+
-  scripts.map(f=>'<script src="/'+f+'"></script>').join('');
-const server=http.createServer((req,res)=>{
-  const f=new URL(req.url,'http://localhost').pathname.slice(1);
-  if(!f){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}
-  if(!/^(?:locales\/)?[\w.-]+$/.test(f)){res.writeHead(404).end();return;}
-  try{res.setHeader('content-type',f.endsWith('.js')?'text/javascript':'text/html');res.end(fs.readFileSync(path.join(dir,f)));}
-  catch{res.writeHead(404).end();}
-});
-
-(async()=>{
- await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const browser=await puppeteer.launch({pipe:true,headless:'shell',executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
- try{
-  const p=await browser.newPage();await p.setViewport({width:960,height:740});await p.goto('http://127.0.0.1:'+server.address().port);
-  await p.evaluate(()=>{
-   const E=ChatExportEditor,H=ChatExportHtml;
-   const items=Array.from({length:16},(_,i)=>({id:'m'+i,role:i%2?'assistant':'user',md:'## Message '+i+'\n\nAn existing editable message with one additional paragraph.'}));
-   const draft=E.createDraft({url:location.href,title:'Editor: Pick a message',items});
-   window.editor=E.mount(draft,{renderPreview:async d=>(await H.build({editorPreview:true,form:'single',items:E.composeHtmlItems(d)})).html});
-   window.sh=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot;
-  });
-  const get=()=>p.evaluate(()=>{
-   const visible=s=>sh.querySelector(s).getClientRects().length>0;
-   return {width:Math.round(sh.host.getBoundingClientRect().width),rail:visible('#message-rail'),toggle:visible('#compact-message-toggle'),editor:visible('.editor'),open:sh.querySelector('#compact-message-toggle').getAttribute('aria-expanded'),focus:sh.activeElement?.id||sh.activeElement?.dataset?.messageId||'',active:sh.querySelector('.msg-main[aria-current=true]')?.dataset.messageId,mode:editor.mode};
-  });
-  await p.click('pierce/#toggle-editor');let r=await get();assert.equal(r.mode,'split');assert.ok(r.width>=460&&r.width<=510,JSON.stringify(r));assert.equal(r.editor,true);assert.equal(r.toggle,true);assert.equal(r.rail,false);
-  await p.evaluate(()=>{const text=sh.querySelector('#blocks textarea');text.value='Edited original draft text';text.dispatchEvent(new Event('input',{bubbles:true,composed:true}));});
-  await p.click('pierce/#compact-message-toggle');r=await get();assert.equal(r.rail,true);assert.equal(r.open,'true');assert.equal(r.focus,'m0');assert.equal(r.active,'m0');
-  await p.evaluate(()=>{sh.querySelector('#messages').scrollTop=300;});await new Promise(r=>setTimeout(r,250));assert.equal((await get()).active,'m0','chooser scrolling does not switch edit target');
-  await p.keyboard.press('Escape');r=await get();assert.equal(r.open,'false');assert.equal(r.focus,'compact-message-toggle');assert.equal(r.editor,true);
-  await p.keyboard.press('Enter');assert.equal((await get()).open,'true');
-  if(process.env.PC_SPLIT_SHOT){await p.waitForFunction(()=>sh.querySelector('#preview-status').textContent==='');const e=await p.$('[data-archive-owned="editor-workbench"]');await e.screenshot({path:process.env.PC_SPLIT_SHOT});}
-  await p.click('pierce/.msg-main[data-message-id=m2]');r=await get();assert.equal(r.active,'m2');assert.equal(r.open,'false');assert.equal(r.editor,true);assert.equal(r.focus,'compact-message-toggle');
-  assert.ok(await p.evaluate(()=>editor.draft.blocksByMessage.m0.some(b=>b.raw==='Edited original draft text')),'switch preserves prior draft edit');
-  await p.click('pierce/#compact-message-toggle');await p.click('pierce/#toggle-editor');r=await get();assert.equal(r.rail,true);assert.equal(r.toggle,false);assert.equal(r.editor,false);assert.equal(r.open,'false');
-  await p.click('pierce/#toggle-editor');await p.click('pierce/#compact-message-toggle');
-  await p.setViewport({width:1440,height:850});await p.waitForFunction(()=>!sh.querySelector('#compact-message-toggle').getClientRects().length);
-  r=await get();assert.equal(r.rail,true);assert.equal(r.toggle,false);assert.equal(r.open,'false');assert.equal(r.editor,true);assert.equal(r.active,'m2');assert.equal(r.mode,'split');
-  await p.click('pierce/[data-action=mode-full]');r=await get();assert.equal(r.mode,'full');assert.equal(r.editor,true);assert.equal(r.rail,true);assert.equal(r.toggle,false);
-  console.log('PASS: 960x740 (workbench '+490+'px), keyboard open and Escape, scroll without switching, select without leaving edit, draft retained, wide/full rail reflow');
- }finally{await browser.close();server.close();}
-})().catch(err=>{console.error(err);server.close();process.exitCode=1;});
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),pp=require('puppeteer-core');
+const root=path.resolve(__dirname,'../extension'),out=process.env.PC_WORKBENCH_SHOTS; if(out)fs.mkdirSync(out,{recursive:true});
+const files=['locales/en.js','locales/zh_CN.js','i18n.js','settings.js','ui-kit.js','marked.min.js','fast-text.js','dil-render.js','diagram-model.js','diagram-bridge.js','html-export.js','editor-workbench.js','fast-content.js'];
+const items=Array.from({length:15},(_,i)=>({id:'m'+i,role:i%2?'assistant':'user',md:['## 教辅项目拆解','如何把用户访谈的反馈纳入首轮样书测试？','### 先确定一项可验证的改动','同一课先试两种讲解方式，记录孩子独立完成的比例，再决定用哪一种。','交付负责人：内容团队。下周复核样书与练习题。'].join('\n\n')+'\n\n第 '+(i+1)+' 条消息',segments:[],contentReferences:[]}));
+(async()=>{const b=await pp.launch({headless:'shell',pipe:true,executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});try{
+ {const version='candidate';
+ const ext=root,context=await b.createBrowserContext(),p=await context.newPage();const manifest=JSON.parse(fs.readFileSync(path.join(ext,'manifest.json')));await p.setRequestInterception(true);
+ p.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/c/fixture')return r.respond({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><style>body{font:15px system-ui;margin:0}main{height:90vh;overflow:auto}form{position:fixed;bottom:18px;left:8%;width:84%;display:flex;align-items:center}textarea{width:100%;box-sizing:border-box;height:45px}</style><main>'+items.map(i=>'<article data-message-id="'+i.id+'" style="padding:18px">'+i.md+'</article>').join('')+'</main><form data-chatgpt-composer><textarea id="prompt-textarea" placeholder="询问任何问题"></textarea><button id="composer-submit-button">发送</button></form></html>'});const f=path.join(ext,u.pathname);if(f.startsWith(ext)&&fs.existsSync(f)&&fs.statSync(f).isFile())return r.respond({status:200,contentType:u.pathname.endsWith('.js')?'text/javascript':u.pathname.endsWith('.css')?'text/css':'text/html; charset=utf-8',body:fs.readFileSync(f)});return r.respond({status:404,body:''});});
+ await p.setViewport({width:960,height:740});await p.goto('https://chatgpt.com/c/fixture');await p.evaluate(({items,version})=>{window.ChatExportResident=true;window.ChatExportDilEvaluate=()=>{};localStorage.setItem('chatExport.language','"zh_CN"');globalThis.chrome={runtime:{sendMessage:async()=>({}),getURL:f=>location.origin+'/'+f,getManifest:()=>({version})}};window.items=items;},{items,version:manifest.version});
+ for (const f of files){if(f==='fast-content.js')await p.evaluate(()=>{FastTextExporter.loadConversation=async()=>({title:'商品流程拆解与后续复盘',messages:items});});await p.addScriptTag({path:path.join(ext,f)});}
+ const act=(who,sel)=>p.evaluate(({who,sel})=>document.querySelector('[data-archive-owned="'+who+'"]').shadowRoot.querySelector(sel)?.click(),{who,sel});
+ const cap=async(name,who)=>{if(!out)return;const el=await p.$('[data-archive-owned="'+who+'"]');if(who==='editor-workbench')await el.screenshot({path:path.join(out,'workbench-'+version+'-'+name+'.png')});else await p.screenshot({path:path.join(out,'workbench-'+version+'-'+name+'.png')});};
+ const debug=who=>p.evaluate(who=>{const s=document.querySelector('[data-archive-owned="'+who+'"]').shadowRoot;return [...s.querySelectorAll('button,.preview-status,.menu:not([hidden]),#exportFormats:not([hidden]),.frame-wrap')].filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return [e.id||e.dataset.action||e.textContent.trim().slice(0,22),[r.x,r.y,r.width,r.height].map(Math.round),e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight];});},who);
+ await p.evaluate(()=>{for(const n of document.querySelectorAll('[data-archive-owned="fast-text"],[data-archive-owned="fast-text-dock"]'))n.hidden=true;ChatExportI18n.setLocale('zh_CN');const E=ChatExportEditor,H=ChatExportHtml,d=E.createDraft({url:location.href,title:'教辅项目拆解与试点复盘',items});window.testExports=[];window.edit=E.mount(d,{onExport:kind=>testExports.push(kind),renderPreview:async draft=>(await H.build({title:draft.title,items:E.composeHtmlItems(draft),form:'single',editorPreview:true,theme:draft.theme})).html});});
+ const ed='editor-workbench';
+ const state=()=>p.evaluate(()=>{const s=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot,vis=e=>e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible';return {width:Math.round(s.host.getBoundingClientRect().width),panes:[...s.querySelectorAll('.rail,.editor,.preview')].filter(vis).map(e=>e.id),mode:edit.mode,view:s.querySelector('.body').dataset.compactView,active:s.querySelector('.msg-main[aria-current=true]')?.dataset.messageId,focus:s.activeElement?.dataset.action,previewW:Math.round(s.querySelector('.frame').getBoundingClientRect().width)};});
+ const go=key=>p.click('pierce/[data-action=surface-'+key+']');
+ await p.waitForFunction(()=>document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('#preview-status').textContent==='',{timeout:7000});
+ assert.deepEqual((await state()).panes,['preview-surface']);await go('edit');assert.deepEqual((await state()).panes,['editor-surface']);
+ await p.evaluate(()=>{const text=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('#blocks textarea');text.value='用户访谈记录：首轮先测试样书';text.dispatchEvent(new Event('input',{bubbles:true,composed:true}));});
+ await go('messages');assert.deepEqual((await state()).panes,['message-rail']);assert.equal((await state()).focus,'message-select');
+ await p.evaluate(()=>{document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('#messages').scrollTop=300;});await new Promise(r=>setTimeout(r,400));assert.equal((await state()).active,'m0','scroll not select');
+ await p.keyboard.press('Escape');assert.deepEqual((await state()).panes,['editor-surface']);assert.equal((await state()).focus,'surface-edit');await go('messages');
+ await p.click('pierce/.msg-main[data-message-id=m2]');assert.equal((await state()).active,'m2');assert.deepEqual((await state()).panes,['editor-surface']);assert.ok(await p.evaluate(()=>edit.draft.blocksByMessage.m0.some(b=>b.raw==='用户访谈记录：首轮先测试样书')));
+ await p.click('pierce/[data-action=undo]');assert.ok(!await p.evaluate(()=>edit.draft.blocksByMessage.m0.some(b=>b.raw==='用户访谈记录：首轮先测试样书')));await p.click('pierce/[data-action=redo]');assert.ok(await p.evaluate(()=>edit.draft.blocksByMessage.m0.some(b=>b.raw==='用户访谈记录：首轮先测试样书')));
+ await go('preview');await go('messages');await cap('narrow-messages',ed);await p.click('pierce/.msg-main[data-message-id=m1]');assert.deepEqual((await state()).panes,['preview-surface']);
+ await p.setViewport({width:390,height:570});await p.waitForFunction(()=>document.querySelector('[data-archive-owned="editor-workbench"]').getBoundingClientRect().width<230);const r=await state();assert.ok(r.width>=220&&r.width<230,JSON.stringify(r));assert.ok(r.previewW>200,r.previewW);await p.waitForFunction(()=>document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.querySelector('#preview-status').textContent==='');await cap('226px-preview',ed);
+ await p.click('pierce/[data-action=theme-dark]');await new Promise(r=>setTimeout(r,200));await cap('226px-dark-preview',ed);await go('edit');await cap('226px-edit',ed);
+ await p.setViewport({width:720,height:275});await p.waitForFunction(()=>document.querySelector('[data-archive-owned="editor-workbench"]').getBoundingClientRect().width>350);await p.click('pierce/[data-action=export-toggle]');await cap('720-short-export',ed);await p.setViewport({width:720,height:240});await new Promise(r=>setTimeout(r,120));
+ const labels=await p.evaluate(()=>{const s=document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot;const menu=s.querySelector('#export-menu'),r=menu.getBoundingClientRect();return {items:[...menu.querySelectorAll('button')].map(e=>e.dataset.kind),top:r.top,bottom:r.bottom,scroll:menu.scrollHeight-menu.clientHeight};});assert.equal(labels.items.length,6);assert.ok(labels.scroll>0&&labels.top>=0&&labels.bottom<=240,JSON.stringify(labels));
+ await p.keyboard.press('Tab');assert.equal((await state()).focus,'export-kind');for(let i=0;i<5;i++)await p.keyboard.press('Tab');
+ assert.equal(await p.evaluate(()=>document.querySelector('[data-archive-owned="editor-workbench"]').shadowRoot.activeElement.dataset.kind),'obsidian');await p.keyboard.press('Enter');assert.deepEqual(await p.evaluate(()=>testExports),['obsidian']);
+ await p.setViewport({width:1440,height:900});await p.waitForFunction(()=>document.querySelector('[data-archive-owned="editor-workbench"]').getBoundingClientRect().width>645);let wide=await state();assert.deepEqual(wide.panes,['message-rail','editor-surface','preview-surface']);assert.equal(wide.mode,'split');await p.click('pierce/[data-action=mode-full]');assert.equal((await state()).mode,'full');await p.click('pierce/[data-action=mode-closed]');assert.equal((await state()).mode,'closed');await p.click('pierce/#reopen');assert.equal((await state()).mode,'split');
+ console.log('PASS compact view / draft / undo-redo / focus / 226 wide preview / reachable six export formats / 1440 three columns and all host compare modes');await context.close();
+ }
+ }finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

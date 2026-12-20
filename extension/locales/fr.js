@@ -9,6 +9,8 @@
   'side.outline.noMatch': "Aucun message ne correspond.",
   'side.outline.noRows': "Cette conversation ne contient pas encore de messages à afficher.",
   'side.outline.scrollMore': "Faites défiler pour voir la suite",
+  'side.outline.expandSummary': "Ouvrir le résumé {0}",
+  'side.outline.summaryBack': "Retour au sommaire",
   'side.outline.loading': "Chargement des messages précédents…",
   'side.outline.partial': "Seuls les messages déjà chargés par ChatGPT sont affichés.",
   'side.outline.refresh': "Actualiser le sommaire",

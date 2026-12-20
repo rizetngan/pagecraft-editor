@@ -9,9 +9,9 @@ const b=await pp.launch({pipe:true,executablePath:process.env.CHROME_PATH,headle
 try{const page=await b.newPage();page.setDefaultTimeout(8000);page.on('pageerror',e=>console.error(e.message));
 await page.evaluateOnNewDocument(manifest=>{
  const local=new URL(location.href).searchParams.has('local');
- const hooks={addListener(){},removeListener(){}};window.chrome={runtime:{getManifest:()=>manifest,getURL:n=>new URL(n,location.href).href},storage:{local:{get:async()=>({language:localStorage.getItem('test-language')|| (location.search.includes('lang=de')?'de':'zh_CN'),learningFlow:'2'}),set:async()=>{}},onChanged:hooks},tabs:{query:async()=>[{id:1,url:local?'file:///demo.html':'https://chatgpt.com/c/preview',title:'项目设计复盘'}],sendMessage:async()=>({ok:true,page:'chat',version:manifest.version,title:'项目设计复盘',messages:8,cards:2,images:1,files:0})},extension:{isAllowedFileSchemeAccess:async()=>true},commands:{getAll:async()=>[]}};
+ const hooks={addListener(){},removeListener(){}};window.chrome={runtime:{getManifest:()=>manifest,getURL:n=>new URL(n,location.href).href},storage:{local:{get:async()=>({language:localStorage.getItem('test-language')|| (new URL(location.href).searchParams.get('lang')||'zh_CN'),learningFlow:'2'}),set:async()=>{}},onChanged:hooks},tabs:{query:async()=>[{id:1,url:local?'file:///demo.html':'https://chatgpt.com/c/preview',title:'项目设计复盘'}],sendMessage:async()=>({ok:true,page:'chat',version:manifest.version,title:'项目设计复盘',messages:8,cards:2,images:1,files:0})},extension:{isAllowedFileSchemeAccess:async()=>true},commands:{getAll:async()=>[]}};
 },manifest);
-for(const language of ['zh_CN','de']){
+for(const language of ['zh_CN','de','en']){
  for(const width of [280,320,360,480]){
   for(const view of ['popup','options']){
    await page.setViewport({width,height:780}); await page.goto(home+'/'+view+'.html?lang='+language);
@@ -25,6 +25,28 @@ for(const language of ['zh_CN','de']){
    });
    console.log(JSON.stringify({language,width,view,...metrics}));
    if(process.env.PC_SHOT&&language==='zh_CN'&&width===320&&view==='options')await page.screenshot({path:process.env.PC_SHOT});
+   if(view==='popup') {
+    const chosen = await page.evaluate(()=>{
+     const wanted={exportKind:['md','zip'],language:['auto']};
+     const paint=document.createElement('canvas').getContext('2d'), clips=[];
+     for(const [id,values] of Object.entries(wanted)){
+      const e=document.getElementById(id),s=getComputedStyle(e);
+      paint.font=[s.fontWeight,s.fontSize,s.fontFamily].join(' ');
+      const space=e.clientWidth-parseFloat(s.paddingInlineStart)-parseFloat(s.paddingInlineEnd)-19;
+      for(const option of e.options)if(values.includes(option.value)&&paint.measureText(option.textContent).width>space+1)clips.push(option.textContent);
+     }
+     return clips;
+    });
+    assert.deepEqual(chosen,[],JSON.stringify({language,width,view,chosen}));
+    if(process.env.PC_POPUP_FIT_SHOTS&&language==='de'&&width===320){
+     await page.select('#exportKind','md');
+     for(const id of ['exportKind','language']){
+      if(id==='language')await page.$eval('#language',e=>e.value='auto');
+      await page.$eval('#'+id,e=>e.scrollIntoView({block:'center'}));
+      await (await page.$('.xrow[data-row="'+id+'"]')).screenshot({path:process.env.PC_POPUP_FIT_SHOTS+'/popup-'+id+'-de.png'});
+     }
+    }
+   }
    if(!process.env.PC_MEASURE_ONLY)assert.ok(!metrics.page&&!metrics.truncated,JSON.stringify({language,width,view,...metrics}));
   }
  }

@@ -9,6 +9,8 @@
   'side.outline.noMatch': "Keine passenden Nachrichten.",
   'side.outline.noRows': "In diesem Gespräch gibt es noch keine Nachrichten zum Anspringen.",
   'side.outline.scrollMore': "Nach unten scrollen für mehr",
+  'side.outline.expandSummary': "Zusammenfassung {0} öffnen",
+  'side.outline.summaryBack': "Zurück zur Übersicht",
   'side.outline.loading': "Ältere Nachrichten werden geladen…",
   'side.outline.partial': "Nur von ChatGPT geladene Nachrichten werden angezeigt.",
   'side.outline.refresh': "Übersicht aktualisieren",

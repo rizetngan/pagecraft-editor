@@ -9,6 +9,8 @@
   'side.outline.noMatch': "No hay mensajes que coincidan.",
   'side.outline.noRows': "Aún no hay mensajes a los que ir.",
   'side.outline.scrollMore': "Desplázate hacia abajo para ver más",
+  'side.outline.expandSummary': "Abrir resumen {0}",
+  'side.outline.summaryBack': "Volver al índice",
   'side.outline.loading': "Cargando mensajes anteriores…",
   'side.outline.partial': "Solo se muestran los mensajes que ChatGPT ya ha cargado.",
   'side.outline.refresh': "Actualizar índice",

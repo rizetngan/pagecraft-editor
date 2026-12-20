@@ -9,6 +9,8 @@
   'side.outline.noMatch': "没有匹配的消息。",
   'side.outline.noRows': "当前对话还没有可定位的消息。",
   'side.outline.scrollMore': "向下滚动查看更多",
+  'side.outline.expandSummary': "展开第 {0} 条摘要",
+  'side.outline.summaryBack': "返回目录",
   'side.outline.loading': "正在读取更早的消息…",
   'side.outline.partial': "目前只显示 ChatGPT 已加载的消息。",
   'side.outline.refresh': "刷新目录",

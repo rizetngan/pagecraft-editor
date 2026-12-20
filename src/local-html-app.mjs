@@ -46,25 +46,43 @@ function buildGroups(d){
 let groups=[],currentGroup=null,isRich=false;
 let inline=null, syncTimer=0;
 const narrowLayout=window.matchMedia('(max-width:760px)');
+const outlineLayout=window.matchMedia('(max-width:520px)');
+const compactHeader=window.matchMedia('(max-width:920px)');
+let outlineOpen=false;
+
 $('narrowMode').setAttribute('aria-label','视图模式');
 $('viewPreview').textContent='预览';
 $('viewEdit').textContent='编辑';
+$('viewOutline').textContent='目录';
 let editorOpen=false, previewTheme='light', recoveryCandidate=null, draftDismissed=false, lastExport=null;
+function renderView(){
+  $('desk').classList.toggle('outline-open',outlineOpen);
+  $('viewPreview').setAttribute('aria-pressed',String(!editorOpen&&!outlineOpen));
+  $('viewEdit').setAttribute('aria-pressed',String(editorOpen));
+  $('viewOutline').setAttribute('aria-pressed',String(outlineOpen));
+}
 function showEditor(value){
+  outlineOpen=false;
   editorOpen=!!value&&opened;
   $('toggleEditor').setAttribute('aria-expanded',String(editorOpen));
   $('toggleEditor').title=editorOpen?'收起编辑工具；预览仍可直接编辑':'展开编辑工具；预览可直接编辑';
   show('toolsPane',editorOpen);$('desk').classList.toggle('editing-open',editorOpen);
-  $('viewPreview').setAttribute('aria-pressed',String(!editorOpen));
-  $('viewEdit').setAttribute('aria-pressed',String(editorOpen));
+  renderView();
+}
+function returnFromOutline(){
+  if(!outlineOpen)return;
+  showEditor(false);
+  $('viewPreview').focus({preventScroll:true});
 }
 function syncLayout(){
-  const destination=$(narrowLayout.matches?'documentName':'fileActions'),close=$('close');
+  const destination=$(compactHeader.matches?'documentName':'fileActions'),close=$('close');
   if(close.parentNode!==destination)destination.append(close);
+  if(!outlineLayout.matches&&outlineOpen){outlineOpen=false;renderView();}
+  show('viewOutline',outlineLayout.matches);
   show('narrowMode',opened&&narrowLayout.matches);
   show('close',opened);
 }
-narrowLayout.addEventListener('change',syncLayout);
+for(const query of [narrowLayout,outlineLayout,compactHeader])query.addEventListener('change',syncLayout);
 
 function setTheme(next){
   previewTheme=next==='dark'?'dark':'light';
@@ -107,7 +125,13 @@ function updateButtons(){
   $('undo').disabled=!back.length;$('redo').disabled=!forward.length;$('save').disabled=!opened;
   $('revert').disabled=!opened||source===original;
   show('fileActions',opened);syncLayout();
-  $('fileName').textContent=opened?name:'PageCraft Editor';
+  const fileLabel=$('fileName'),label=opened?name:'PageCraft Editor',suffix=opened&&label.match(/\.(?:html?|xhtml)$/i);
+  if(suffix){
+    const ext=document.createElement('span');
+    ext.className='file-extension';ext.textContent=suffix[0];
+    fileLabel.replaceChildren(label.slice(0,-suffix[0].length),ext);
+  }else fileLabel.textContent=label;
+  fileLabel.title=label;
   $('docMeta').textContent=opened?(info?.mode==='handbook'?'手册 · '+(info.data.projects.length)+' 个项目':'本地 HTML')+(source!==original?' · 已修改':''):'离线工作台';
   renderRecovery();
 }
@@ -233,15 +257,15 @@ function renderOutline(){
   const owner=g=>g.drop[0]==='global'?'global':'project/'+g.drop[1];
   if(groups.length){
     for(const g of groups.filter(g=>q?g.name.toLocaleLowerCase().includes(q):!g.drop||owner(g)===groupRoot)){
-      const b=btn(g.name,g.drop?'item sub':'item',()=>{if(!flushInline())return;groupId=g.id;fieldId='';refresh();});b.setAttribute('aria-current',String(g.id===groupId));buttons.push(b);
+      const b=btn(g.name,g.drop?'item sub':'item',()=>{if(!flushInline())return;returnFromOutline();groupId=g.id;fieldId='';refresh();});b.setAttribute('aria-current',String(g.id===groupId));buttons.push(b);
     }
   }else{
     for(const [i,e] of entries.entries()){
       const t=e.text.value.trim().replace(/\s+/g,' '),head=/^h[1-6]$/.test(e.tag);
       if(!head&&e.tag!=='img'&&!q)continue;
-      const n=t.slice(0,68)||e.node.attrs?.find(a=>a.name==='alt')?.value|| (e.tag==='img'?'图片':e.tag);
+      const n=(head?t:t.slice(0,68))||e.node.attrs?.find(a=>a.name==='alt')?.value|| (e.tag==='img'?'图片':e.tag);
       if(!n.toLocaleLowerCase().includes(q))continue;
-      buttons.push(btn(n,'item',()=>{select(i);$('preview').contentDocument?.querySelector('[data-lh-node="'+i+'"]')?.scrollIntoView({block:'center'});}));
+      buttons.push(btn(n,'item',()=>{if(!flushInline())return;returnFromOutline();select(i);$('preview').contentDocument?.querySelector('[data-lh-node="'+i+'"]')?.scrollIntoView({block:'center'});}));
       if(buttons.length>=250)break;
     }
   }
@@ -313,6 +337,10 @@ on('startFresh','click',()=>{draftDismissed=true;renderRecovery();});
 on('toggleEditor','click',()=>showEditor(!editorOpen));
 on('viewPreview','click',()=>showEditor(false));
 on('viewEdit','click',()=>{if(flushInline())showEditor(true);});
+on('viewOutline','click',()=>{
+  if(!flushInline())return;
+  showEditor(false);outlineOpen=true;renderView();$('find').focus({preventScroll:true});
+});
 on('hideEditor','click',()=>{showEditor(false);$(narrowLayout.matches?'viewPreview':'toggleEditor').focus();});
 on('light','click',()=>setTheme('light'));
 on('dark','click',()=>setTheme('dark'));

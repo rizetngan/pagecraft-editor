@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.14.12 · Keep expanded summaries readable
+
+- Use locale-aware fonts in the expanded outline summary and draw only complete lines at scroll edges.
+- Keep the 1.14.11 candidate’s narrow workbench, local HTML and quick-popup layout improvements.
+- No changes to the jump engine, export formats or extension permissions.
+
+## 1.14.11 · Narrow layout review candidate
+
+- Separate opening a long outline summary from jumping to its message.
+- Use one pane at a time in narrow editing and local HTML views, without changing the wide layouts.
+- Keep long file names, search labels and localized quick-popup selections readable.
+- Keep all six export options reachable in short workbench windows.
+
 ## 1.14.10 · Narrow window layout fixes
 
 - Show a slim scrollbar when the conversation outline overflows. Keep rows readable in short windows and hide the introductory hint after scrolling.
