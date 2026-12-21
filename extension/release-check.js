@@ -15,26 +15,27 @@
     if(!release.assets.some(x=>x?.name===filename(next)&&x.state==='uploaded'&&x.browser_download_url===assetUrl(next)))return null;
     return {version:next,url:assetUrl(next)};
   }
-  async function check(current,{storage,fetcher=root.fetch.bind(root),now=Date.now()}){
+  async function lookup(current,{storage,fetcher=root.fetch.bind(root),now=Date.now(),force=false}){
     let cache;
     try{cache=(await storage.get(key))?.[key];}catch{}
-    if(cache?.checkedAt<=now&&now-cache.checkedAt<(cache.ok?6*3600e3:30*60e3))return candidate(cache.release,current);
+    if(!force&&cache?.checkedAt<=now&&now-cache.checkedAt<(cache.ok?6*3600e3:30*60e3))return {release:candidate(cache.release,current),ok:cache.ok};
     let release=null,ok=false;
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
     try{
-      const res=await fetcher(endpoint,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal});
+      const res=await fetcher(endpoint,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal,...(force?{cache:'no-store'}:{})});
       if(!res.ok)throw Error('Release check failed');
       const d=await res.json();
       if(d&&typeof d.tag_name==='string'&&d.tag_name.length<64&&Array.isArray(d.assets)){
         const asset=d.assets.find(x=>valid(d.tag_name.slice(1))&&x?.name===filename(d.tag_name.slice(1))&&x.state==='uploaded'&&x.browser_download_url===assetUrl(d.tag_name.slice(1)));
         release={tag_name:d.tag_name,draft:d.draft,prerelease:d.prerelease,assets:asset?[{name:asset.name,state:asset.state,browser_download_url:asset.browser_download_url}]:[]};
-        ok=true;
+        ok=!!asset&&d.draft===false&&d.prerelease===false&&d.tag_name==='v'+d.tag_name.slice(1);
       }
     }catch{}finally{clearTimeout(timer);}
     try{await storage.set({[key]:{checkedAt:now,release,ok}});}catch{}
-    return candidate(release,current);
+    return {release:candidate(release,current),ok};
   }
-  const api={check,candidate};
+  const check=async(current,options)=>(await lookup(current,options)).release;
+  const api={lookup,check,candidate};
   root.PageCraftReleaseCheck=api;
   if(typeof module==='object'&&module.exports)module.exports=api;
 })(globalThis);

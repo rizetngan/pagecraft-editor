@@ -190,7 +190,12 @@
   'tip.language': '面板、侧边栏，以及导出文件里固定文字（如“来源”、角色名称）的语言。跟随浏览器时用浏览器的语言；不在列表里的语言显示英文。',
 
   'panel.settingsTitle': 'PageCraft Editor 设置',
-  'panel.updateAvailable': '更新到 {0}',
+  'panel.updateAvailable': "下载 {0}",
+  'panel.checkUpdate': "检查更新",
+  'panel.checkingUpdate': "正在检查更新…",
+  'panel.upToDate': "已是最新版",
+  'panel.foundUpdate': "发现新版 {0}，点击版本按钮下载。",
+  'panel.checkUpdateError': "检查更新失败，请重试。",
   'panel.updateTip': '下载正式安装包。当前版本：{0}。',
   'panel.updateDownload': '已开始下载 ZIP。解压并替换原插件目录里的文件，再到扩展管理页点「重新加载」，可保留原设置。',
   'panel.updateDownloadError': '未能开始下载 ZIP，请重试。',

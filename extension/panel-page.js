@@ -14,11 +14,15 @@
   // whenever they change on disk: a different number means the extension was not reloaded.
   const loaded=chrome.runtime.getManifest().version,stale=loaded!==S.version;
   const ver=`<span class="xver${stale?' warn':''}" id="ver" tabindex="0" data-tip="${esc(stale?t('panel.staleTip',loaded,S.version):UI.TIPS.ver)}"><i></i>v${S.version}</span>`;
+  const canCheck=popup&&!stale&&!!globalThis.PageCraftReleaseCheck;
+  const checkLabel=esc(t('panel.checkUpdate'));
+  const checkIcon='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M4.6 9a8 8 0 0 1 13.2-2.8L20 9m-16 6 2.2 2.8A8 8 0 0 0 19.4 15"/></svg>';
+  const versions=`<div class="xversions">${canCheck?`<button id="checkUpdate" class="xcheck" type="button" aria-label="${checkLabel}" title="${checkLabel}">${checkIcon}</button>`:''}${ver}</div>`;
   const warn=`<div class="xwarn" id="warn" hidden><span id="warnText"></span><button class="xb ghost sm" id="warnBtn" type="button"></button></div>`;
   const form=repo;
   const foot=`<div class="xft">${popup?`<a id="openTab" href="#">${icon('ext')}${esc(t('panel.openTab'))}</a>`:''}<span class="grow"></span><a href="${esc(form)}" target="_blank" rel="noopener">${esc(t('panel.feedback'))}</a><a href="${repo}" target="_blank" rel="noopener">GitHub</a></div>`;
   body.innerHTML=popup
-    ?`<div class="xhd"><div class="logo">${icon('logo')}</div><b>PageCraft Editor</b>${ver}</div>${warn}<div class="xhero" id="hero"></div><div class="xmsg" id="msg" role="status" hidden></div><div id="settings"></div>${foot}`
+    ?`<div class="xhd"><div class="logo">${icon('logo')}</div><b>PageCraft Editor</b>${versions}</div>${warn}<div class="xhero" id="hero"></div><div class="xmsg" id="msg" role="status" hidden></div><div id="settings"></div>${foot}`
     :`<main class="opt"><header class="opth"><h1>${esc(t('panel.settingsTitle'))}</h1>${ver}</header>${warn}<div class="xmsg" id="msg" role="status" hidden></div><div id="settings"></div>${foot}</main>`;
   const $=id=>document.getElementById(id);
   const say=(text,error=false)=>{const m=$('msg');m.hidden=!text;m.textContent=text||'';m.classList.toggle('err',error);};
@@ -26,22 +30,48 @@
   const bold=s=>`<b>${esc(s)}</b>`;
   if(stale)warnWith(t('panel.staleWarn',bold(loaded),bold(S.version)),t('panel.reloadExtension'),()=>chrome.runtime.reload());
   UI.attachTips(document,body);
-  if(popup&&!stale&&globalThis.PageCraftReleaseCheck){
-    void PageCraftReleaseCheck.check(loaded,{storage:chrome.storage.local}).then(release=>{
-      if(!release)return;
-      const badge=$('ver'),button=document.createElement('button');
-      button.id='ver';button.type='button';button.className='xver xupdate';
-      button.textContent=t('panel.updateAvailable','v'+release.version);
-      button.title=t('panel.updateTip','v'+loaded);
-      button.onclick=async()=>{
-        button.disabled=true;
-        try{await chrome.downloads.download({url:release.url,saveAs:false});say(t('panel.updateDownload'));}
-        catch{say(t('panel.updateDownloadError'),true);}
-        finally{button.disabled=false;}
-      };
-      if(document.activeElement===badge){badge.replaceWith(button);button.focus({preventScroll:true});}
-      else badge.replaceWith(button);
+  if(canCheck){
+    const options={storage:chrome.storage.local},refresh=$('checkUpdate');
+    const savedBadge=$('ver');
+    let offered=null,manual=false;
+    function renderRelease(release){
+      const badge=$('ver');
+      if(offered?.version===release?.version)return;
+      offered=release;
+      let next=savedBadge;
+      if(release){
+        const button=document.createElement('button');
+        button.id='ver';button.type='button';button.className='xver xupdate';
+        button.textContent=t('panel.updateAvailable','v'+release.version);
+        button.title=t('panel.updateTip','v'+loaded);
+        button.onclick=async()=>{
+          button.disabled=true;
+          try{await chrome.downloads.download({url:release.url,saveAs:false});say(t('panel.updateDownload'));}
+          catch{say(t('panel.updateDownloadError'),true);}
+          finally{button.disabled=false;}
+        };
+        next=button;
+      }
+      const focused=document.activeElement===badge;badge.replaceWith(next);
+      if(focused)next.focus({preventScroll:true});
+    }
+    const startup=PageCraftReleaseCheck.lookup(loaded,options).then(result=>{
+      if(result.ok)renderRelease(result.release);
     }).catch(()=>{});
+    refresh.onclick=async()=>{
+      if(manual)return;
+      manual=true;
+      refresh.setAttribute('aria-disabled','true');refresh.setAttribute('aria-busy','true');
+      say(t('panel.checkingUpdate'));
+      try{
+        await startup;
+        const result=await PageCraftReleaseCheck.lookup(loaded,{...options,force:true});
+        if(!result.ok)throw Error('Could not check the release');
+        renderRelease(result.release);
+        say(t(result.release?'panel.foundUpdate':'panel.upToDate','v'+(result.release?.version||loaded)));
+      }catch{say(t('panel.checkUpdateError'),true);}
+      finally{manual=false;refresh.removeAttribute('aria-disabled');refresh.removeAttribute('aria-busy');}
+    };
   }
 
   // The tab the panel was opened over, and its content script (added now if the tab predates the extension).
@@ -173,7 +203,17 @@ body[data-page=popup].cx .xrow:is([data-row=exportKind],[data-row=language])>sel
 body[data-page=popup]{width:360px;max-width:100%}
 .xhd{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}
 .xhd b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px;font-weight:600}
-.cx .xhd .xupdate{flex:none;max-width:56%;border:1px solid var(--line);background:color-mix(in srgb,var(--pri) 12%,var(--surface));color:var(--text);font-size:12px;font-weight:600;font-family:inherit;line-height:1.35;white-space:normal;overflow-wrap:anywhere;text-align:center;cursor:pointer}
+.xversions{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0;flex:0 1 auto;max-width:61%}
+.xversions .xver{min-width:0}
+.cx .xcheck{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.cx .xcheck .ic{width:15px;height:15px}
+.cx .xcheck:hover{background:var(--bg);color:var(--text)}
+.cx .xcheck:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+.cx .xcheck[aria-busy=true]{cursor:wait}
+.cx .xcheck[aria-busy=true] .ic{animation:pc-check-spin .8s linear infinite}
+@keyframes pc-check-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.cx .xcheck[aria-busy=true] .ic{animation:none}}
+.cx .xhd .xupdate{flex:0 1 auto;max-width:100%;border:1px solid var(--line);background:color-mix(in srgb,var(--pri) 12%,var(--surface));color:var(--text);font-size:12px;font-weight:600;font-family:inherit;line-height:1.35;white-space:normal;overflow-wrap:anywhere;text-align:center;cursor:pointer}
 .cx .xhd .xupdate:hover{border-color:var(--pri)}
 .cx .xhd .xupdate:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 .cx .xhd .xupdate:disabled{cursor:wait}

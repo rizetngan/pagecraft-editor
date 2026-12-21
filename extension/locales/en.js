@@ -194,7 +194,12 @@
 
   // Toolbar panel and settings tab
   'panel.settingsTitle': 'PageCraft Editor settings',
-  'panel.updateAvailable': 'Update to {0}',
+  'panel.updateAvailable': "Download {0}",
+  'panel.checkUpdate': "Check for updates",
+  'panel.checkingUpdate': "Checking for updates…",
+  'panel.upToDate': "You’re up to date",
+  'panel.foundUpdate': "{0} is available. Select the version button to download.",
+  'panel.checkUpdateError': "Couldn’t check for updates. Try again.",
   'panel.updateTip': 'Download the official ZIP. Installed: {0}.',
   'panel.updateDownload': 'ZIP download started. To keep your settings, replace the files in the same extension folder, then reload the extension.',
   'panel.updateDownloadError': 'Could not start the ZIP download. Please try again.',

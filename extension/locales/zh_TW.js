@@ -190,7 +190,12 @@
   'tip.language': '面板、側邊欄，以及匯出檔案裡固定文字（如「來源」、角色名稱）的語言。跟隨瀏覽器時用瀏覽器的語言；不在清單裡的語言顯示英文。',
 
   'panel.settingsTitle': 'PageCraft Editor 設定',
-  'panel.updateAvailable': '更新至 {0}',
+  'panel.updateAvailable': "下載 {0}",
+  'panel.checkUpdate': "檢查更新",
+  'panel.checkingUpdate': "正在檢查更新…",
+  'panel.upToDate': "已是最新版",
+  'panel.foundUpdate': "發現新版本 {0}，按版本按鈕下載。",
+  'panel.checkUpdateError': "檢查更新失敗，請重試。",
   'panel.updateTip': '下載正式安裝包。目前版本：{0}。',
   'panel.updateDownload': '已開始下載 ZIP。解壓並取代原擴充功能資料夾的檔案，再到擴充功能管理頁重新載入，可保留原設定。',
   'panel.updateDownloadError': '無法開始下載 ZIP，請重試。',

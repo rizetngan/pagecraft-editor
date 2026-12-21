@@ -23,3 +23,19 @@ test('caches the public query, does not transmit settings, compares each install
   assert.equal(await check('1.14.14',{storage,fetcher:bad,now:22.001e6}),null);
   assert.equal(calls,2);
 });
+test('manual checks bypass fresh success and failure caches and distinguish failure from an up-to-date release',async()=>{
+  const {lookup}=require('../extension/release-check.js');
+  const key='pagecraftReleaseCheckV1', data={[key]:{checkedAt:1000,release:release('1.14.17'),ok:true}};
+  const storage={get:async k=>({[k]:data[k]}),set:async x=>Object.assign(data,x)};
+  let calls=0;
+  const latest=async (_url,options)=>{calls++;assert.equal(options.cache,'no-store');assert.equal(options.credentials,'omit');return {ok:true,json:async()=>release('1.14.18')};};
+  assert.deepEqual(await lookup('1.14.17',{storage,fetcher:latest,now:2000}),{ok:true,release:null});
+  assert.equal(calls,0);
+  assert.deepEqual(await lookup('1.14.17',{storage,fetcher:latest,now:2100,force:true}),{ok:true,release:{version:'1.14.18',url:asset('1.14.18')}});
+  assert.equal(calls,1);
+  assert.deepEqual(await lookup('1.14.17',{storage,fetcher:async()=>{throw Error('offline');},now:2200,force:true}),{ok:false,release:null});
+  assert.deepEqual(await lookup('1.14.17',{storage,fetcher:latest,now:2300}),{ok:false,release:null});
+  assert.equal(calls,1);
+  assert.deepEqual(await lookup('1.14.18',{storage,fetcher:latest,now:2400,force:true}),{ok:true,release:null});
+  assert.equal(calls,2);
+});

@@ -190,7 +190,12 @@
   'tip.language': 'La langue des panneaux, du panneau latéral et des mots fixes des fichiers exportés (comme « Source » et les noms des rôles). Automatique utilise la langue du navigateur ; une langue absente de la liste s’affiche en anglais.',
 
   'panel.settingsTitle': 'Paramètres de PageCraft Editor',
-  'panel.updateAvailable': 'Passer à {0}',
+  'panel.updateAvailable': "Télécharger {0}",
+  'panel.checkUpdate': "Vérifier les mises à jour",
+  'panel.checkingUpdate': "Vérification des mises à jour…",
+  'panel.upToDate': "Vous utilisez la dernière version",
+  'panel.foundUpdate': "La version {0} est disponible. Cliquez sur le bouton de version pour télécharger.",
+  'panel.checkUpdateError': "Impossible de vérifier les mises à jour. Réessayez.",
   'panel.updateTip': 'Télécharger le ZIP officiel. Version installée : {0}.',
   'panel.updateDownload': 'Le téléchargement du ZIP a commencé. Remplacez les fichiers dans le même dossier et rechargez l’extension.',
   'panel.updateDownloadError': 'Impossible de télécharger le ZIP. Réessayez.',

@@ -190,7 +190,12 @@
   'tip.language': 'Die Sprache der Bereiche, der Seitenleiste und der festen Wörter in exportierten Dateien (etwa „Quelle“ und die Rollennamen). Automatisch nutzt die Sprache des Browsers; eine Sprache, die nicht in der Liste steht, wird auf Englisch angezeigt.',
 
   'panel.settingsTitle': 'PageCraft Editor – Einstellungen',
-  'panel.updateAvailable': 'Auf {0} aktualisieren',
+  'panel.updateAvailable': "{0} herunterladen",
+  'panel.checkUpdate': "Nach Updates suchen",
+  'panel.checkingUpdate': "Suche nach Updates…",
+  'panel.upToDate': "Du nutzt die neueste Version",
+  'panel.foundUpdate': "{0} ist verfügbar. Zum Download auf die Versionsschaltfläche klicken.",
+  'panel.checkUpdateError': "Die Update-Suche ist fehlgeschlagen. Bitte erneut versuchen.",
   'panel.updateTip': 'Offizielle ZIP-Datei herunterladen. Installiert: {0}.',
   'panel.updateDownload': 'ZIP-Download gestartet. Ersetze die Dateien im selben Ordner und lade die Erweiterung neu.',
   'panel.updateDownloadError': 'Der ZIP-Download konnte nicht gestartet werden. Versuche es erneut.',
