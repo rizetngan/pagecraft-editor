@@ -37,7 +37,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     }
     if (message.type === 'archive:download') {
       if (!message.url?.startsWith('blob:' + new URL(sender.url).origin + '/')) throw Error(t('bg.badDownload'));
-      const filename=typeof message.filename==='string' && !/[\\/<>:"|?*\x00-\x1f]/.test(message.filename) && /\.(zip|md|json|html)$/.test(message.filename) ? message.filename : 'conversation-archive.zip';
+      const filename=typeof message.filename==='string' && !/[\\/<>:"|?*\x00-\x1f]/.test(message.filename) && /\.(zip|md|json|html|docx|rtf)$/.test(message.filename) ? message.filename : 'conversation-archive.zip';
       return {id: await chrome.downloads.download({url: message.url, filename, saveAs: message.saveAs === true})};
     }
     // Images the server resolved for search results live on images.openai.com,

@@ -77,6 +77,10 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
     return (await message?.(m)) ?? {id:1};}, getManifest:() => JSON.parse(fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8')), getURL:p => 'chrome-extension://x/' + p}};
   const blobs = [];w.URL.createObjectURL = b => {blobs.push(b);return 'blob:https://chatgpt.com/t';};w.URL.revokeObjectURL = () => {};
   w.JSZip = class {file(name, data) {files.push({name, data});}async generateAsync() {return new w.Blob(['zip']);}};
+  if(mode==='docx'||mode==='rtf'){
+    w.JSZip=require('../extension/jszip.min.js');
+    w.eval(fs.readFileSync(path.join(root,'extension/office-export.js'),'utf8'));
+  }
   w.addEventListener('error', e => errors.push('window error: ' + e.message));
   // Panel settings (e.g. chatExportHtmlCards) as the page's localStorage holds them.
   // 高级 → 附带调试数据 on, so the checks can read manifest.json (a test can pass 'false').
@@ -139,8 +143,11 @@ async function exportIn(raw, {respond, storage = {}, fault, searchImages = false
   const warned = w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('.nt.warn')?.textContent || null;
   // The small card about the shared links left after the export (its last words), if any.
   const shared = w.document.querySelector('[data-archive-owned="fast-text-ask"]')?.shadowRoot.querySelector('.nt.quiet:not(.say) .ttl')?.textContent || null;
+  const office=(mode==='docx'||mode==='rtf')&&blobs.length?await new Promise((resolve,reject)=>{
+    const f=new w.FileReader();f.onload=()=>resolve(Buffer.from(f.result));f.onerror=()=>reject(f.error);f.readAsArrayBuffer(blobs.at(-1));
+  }):null;
   dom.window.close();
-  return {asked, saved, warned, shared, preview:previewText, pdf:printed?.data, pdfOrigin:printed?.origin, pdfTitles:titles, opened, files:out, html:page, filename:sent.find(m => m?.type === 'archive:download')?.filename, md:out.get('conversation.md') || '', manifest, warnings:manifest.warnings || [], errors, status:status(), requests, drawn};
+  return {office,asked, saved, warned, shared, preview:previewText, pdf:printed?.data, pdfOrigin:printed?.origin, pdfTitles:titles, opened, files:out, html:page, filename:sent.find(m => m?.type === 'archive:download')?.filename, md:out.get('conversation.md') || '', manifest, warnings:manifest.warnings || [], errors, status:status(), requests, drawn};
 }
 
 module.exports = {runExport};

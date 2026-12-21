@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.15 · Editable DOCX and RTF (QA)
+
+- Export the selected ChatGPT messages or the current edited draft as Word (DOCX) or RTF.
+- Keep text, headings, tables and supported links editable; include available images as embedded pictures. Browser interactions cannot run in Word or RTF.
+- Preserve the existing HTML, Markdown, ZIP, PDF and Obsidian exports and the local HTML copy workflow. No new permissions.
+
 ## 1.14.14 · Toolbar update badge (QA)
 
 - Keep the installed version in the popup header until a newer stable GitHub release has an official ZIP.

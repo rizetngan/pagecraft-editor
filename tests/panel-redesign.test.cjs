@@ -52,7 +52,8 @@ test('one change reaches every place at once; a reset goes back to the defaults'
   assert.equal(b.values.proseHtml,'keep');assert.equal(b.values.htmlCards,false);
   await b.set({proseHtml:'escape'});assert.equal(a.values.proseHtml,'escape');assert.equal(a.values.profile,'obsidian');
   // Values of the wrong kind are ignored.
-  await a.set({exportKind:'docx',roleUser:42});assert.equal(b.values.exportKind,'zip');assert.equal(b.values.roleUser,'');
+  await a.set({exportKind:'docx'});assert.equal(b.values.exportKind,'docx');
+  await a.set({exportKind:'exe',roleUser:42});assert.equal(b.values.exportKind,'docx');assert.equal(b.values.roleUser,'');
   await a.set({language:'xx'});assert.equal(b.values.language,'auto');await a.set({language:'ja'});assert.equal(b.values.language,'ja');
   // The mark that the 1.2 settings were moved over is not a choice: it stays.
   await b.reset();assert.deepEqual(a.values,{...Settings.defaults,learningFlow:'2'});assert.deepEqual(s.data,{learningFlow:'2'});

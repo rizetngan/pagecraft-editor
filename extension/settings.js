@@ -5,7 +5,7 @@
 // localStorage holds them, the five older options under the keys they always had.
 (root => {
   const I18n=root.ChatExportI18n||(typeof module!=='undefined'?require('./i18n.js'):null),t=I18n.t;
-  const version='1.14.14';
+  const version='1.14.15';
   const defaults={
     saveAs:false,
     exportKind:'zip', profile:'generic', htmlForm:'single', htmlMap:true, autoClose:false,
@@ -26,7 +26,7 @@
     obsidianFolder:'',
     language:'auto',
   };
-  const choices={exportKind:['md','zip','html','pdf','obsidian'],learningLink:['share','locate','none'],learningShot:['on','off'],learningMiss:['placeholder','name'],learningWait:['8','15','never'],profile:['generic','obsidian'],htmlForm:['folder','single'],fileName:['title','title-date','date-title','prefix'],proseHtml:['escape','keep'],dockPos:['input','corner'],language:['auto',...I18n.LOCALES]};
+  const choices={exportKind:['md','zip','html','pdf','docx','rtf','obsidian'],learningLink:['share','locate','none'],learningShot:['on','off'],learningMiss:['placeholder','name'],learningWait:['8','15','never'],profile:['generic','obsidian'],htmlForm:['folder','single'],fileName:['title','title-date','date-title','prefix'],proseHtml:['escape','keep'],dockPos:['input','corner'],language:['auto',...I18n.LOCALES]};
   // The profile only sets the defaults of these options; each can still be changed by hand.
   // Picture cards as HTML stay off in both until that output is checked before it is written.
   const profiles={generic:{htmlCards:false,proseHtml:'escape'},obsidian:{htmlCards:false,proseHtml:'keep'}};
@@ -129,7 +129,7 @@
 
   // Read when shown, so they follow the language picked.
   const kinds={},fileNames={};
-  for(const k of ['md','zip','html','pdf','obsidian'])Object.defineProperty(kinds,k,{enumerable:true,get:()=>({name:t(`kind.${k}.name`),file:{md:'.md',zip:'.zip',obsidian:'.md'}[k]||'',verb:t(`kind.${k}.verb`),short:t(`kind.${k}.short`)})});
+  for(const k of ['md','zip','html','pdf','docx','rtf','obsidian'])Object.defineProperty(kinds,k,{enumerable:true,get:()=>({name:t(`kind.${k}.name`),file:{md:'.md',zip:'.zip',docx:'.docx',rtf:'.rtf',obsidian:'.md'}[k]||'',verb:t(`kind.${k}.verb`),short:t(`kind.${k}.short`)})});
   for(const k of ['title','title-date','date-title','prefix'])Object.defineProperty(fileNames,k,{enumerable:true,get:()=>t(`fileName.${k}`)});
   // The role names written into the export: an empty one is the language's own word ("Me", "我").
   const role=(values,who)=>who==='user'?values.roleUser||t('md.roleUser'):values.roleAssistant||'ChatGPT';

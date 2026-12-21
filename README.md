@@ -33,7 +33,7 @@ PageCraft 由 [rizetngan](https://github.com/rizetngan) 维护，基于 [letheli
 | **图片和校对** | 插图、换图、拖拽缩放或输入精确宽度、加图注；查找替换、撤销重做、另存副本。 |
 | **ChatGPT 对话目录** | 点击右侧「对话目录」打开独立浮窗，搜索本对话或筛选提问与回复。点一条就定位并高亮原消息，无需打开编辑器。 |
 | **ChatGPT 编辑与直出** | 可选择消息后直接导出，或在预览中编辑正文、图片、DIL 卡片与支持的 AppBlock，再导出。消息定位、深浅预览和草稿恢复保留。 |
-| **ChatGPT 导出格式** | HTML、HTML（黑白可切换）、Markdown、Markdown 资源 ZIP、PDF（通过打印对话框）、Obsidian。部分原生演示会按设置保留截图或链接，并非所有卡片都可离线复现。 |
+| **ChatGPT 导出格式** | HTML、HTML（黑白可切换）、Markdown、Markdown 资源 ZIP、PDF（通过打印对话框）、可编辑 Word（DOCX）、RTF、Obsidian。DOCX 和 RTF 优先保留可编辑的文字、标题、表格和链接；浏览器交互只保留静态内容或已有预览。部分原生演示会按设置保留截图或链接，并非所有卡片都可离线复现。 |
 
 ## 为什么用 PageCraft
 

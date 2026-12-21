@@ -30,7 +30,7 @@
   };
   const icon=(name,cls='ic')=>`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]||''}</svg>`;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-  const kindIcon={md:'file',zip:'archive',html:'code',pdf:'printer',obsidian:'gem'};
+  const kindIcon={md:'file',zip:'archive',html:'code',pdf:'printer',docx:'file',rtf:'file',obsidian:'gem'};
   // The words are looked up when the settings are drawn, in the language picked then.
   const TIPS={};
   for(const k of ['saveAs','profile','prose','cards','htmlForm','map','share','fver','yaml','pending','ui','htmlManifest','shortcut','obs','ver','language','animAsk','animShot','animMiss','animWait'])Object.defineProperty(TIPS,k,{enumerable:true,get:()=>t(`tip.${k}`)});
@@ -42,7 +42,7 @@
   const languageName=v=>v.language==='auto'?t('set.language.auto',I18n.NAMES[I18n.match(root.chrome?.i18n?.getUILanguage?.()||root.navigator?.language)]):I18n.NAMES[v.language];
 
   // Each row: the setting's name, then what it is set to now. What a setting does goes in ⓘ.
-  const kindOptions=()=>['md','zip','html','pdf','obsidian'].map(k=>[k,kindLabel(k)]);
+  const kindOptions=()=>['md','zip','html','pdf','docx','rtf','obsidian'].map(k=>[k,kindLabel(k)]);
   const groups=()=>[
     {key:'def',title:t('set.def'),summary:v=>`${kindLabel(v.exportKind)} · ${profileName(v)}`,rows:[
       {key:'exportKind',label:t('set.exportKind'),value:v=>kindLabel(v.exportKind),control:'select',options:kindOptions()},
@@ -189,7 +189,7 @@
     refresh();const off=store.onChange(v=>refresh(v));
     return {el:wrap,refresh,setOpen,destroy:()=>{off();doc.removeEventListener('visibilitychange',shown);wrap.remove();}};
   }
-  function exampleName(v){const ext={md:'md',zip:'zip',html:v.htmlForm==='single'?'html':'html.zip',pdf:'pdf',obsidian:'md'}[v.exportKind];return `${S.fileBase(v,{title:t('set.exampleTitle')})}.${ext}`;}
+  function exampleName(v){const ext={md:'md',zip:'zip',html:v.htmlForm==='single'?'html':'html.zip',pdf:'pdf',docx:'docx',rtf:'rtf',obsidian:'md'}[v.exportKind];return `${S.fileBase(v,{title:t('set.exampleTitle')})}.${ext}`;}
 
   // ⓘ: a box floating over the page on hover or keyboard focus; nothing below it moves.
   function attachTips(scope,parent){

@@ -1,6 +1,7 @@
 // Exercises the real popup scripts and CSS in Chromium with stubbed extension APIs.
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),pp=require('puppeteer-core');
 const ext=path.resolve(__dirname,'../extension');
+const version=require('../extension/manifest.json').version;
 const popup=fs.readFileSync(path.join(ext,'popup.html'),'utf8').replace(/<script src="([^"]+)"><\/script>/g,(_,file)=>'<script>'+fs.readFileSync(path.join(ext,file),'utf8').replace(/<\/script/gi,'<\\/script')+'</script>');
 (async()=>{
  const b=await pp.launch({headless:'shell',pipe:true,executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--single-process','--no-zygote']});
@@ -8,16 +9,16 @@ const popup=fs.readFileSync(path.join(ext,'popup.html'),'utf8').replace(/<script
   for(const scenario of ['old','prerelease','noZip','error','new']){
    const page=await b.newPage();
    await page.setViewport({width:280,height:740});
-   await page.evaluate(scenario=>{
+   await page.evaluate(({scenario,version})=>{
     const tag=scenario==='old'?'1.14.6':'1.14.99', name='pagecraft-editor-'+tag+'.zip';
     const data={language:'zh_CN',updateQaDraft:'intact'}, hooks={addListener(){},removeListener(){}};
     window.fetch=async()=>({ok:scenario!=='error',json:async()=>({tag_name:'v'+tag,draft:false,prerelease:scenario==='prerelease',assets:scenario==='noZip'?[]:[{name,state:'uploaded',browser_download_url:'https://github.com/rizetngan/pagecraft-editor/releases/download/v'+tag+'/'+name}]})});
-    const extras={runtime:{getManifest:()=>({version:'1.14.14'}),getURL:v=>v},storage:{local:{get:async k=>typeof k==='string'?{[k]:data[k]}:{...data},set:async x=>Object.assign(data,x)},onChanged:hooks},tabs:{query:async()=>[{id:1,url:'https://chatgpt.com/c/mock'}],sendMessage:async()=>({ok:true,page:'chat',title:'测试',messages:1})},commands:{getAll:async()=>[]},downloads:{download:async o=>{window.qaDownload=o;return 99;}}};
+    const extras={runtime:{getManifest:()=>({version}),getURL:v=>v},storage:{local:{get:async k=>typeof k==='string'?{[k]:data[k]}:{...data},set:async x=>Object.assign(data,x)},onChanged:hooks},tabs:{query:async()=>[{id:1,url:'https://chatgpt.com/c/mock'}],sendMessage:async()=>({ok:true,page:'chat',title:'测试',messages:1})},commands:{getAll:async()=>[]},downloads:{download:async o=>{window.qaDownload=o;return 99;}}};
     Object.assign(window.chrome??={},extras);
-   },scenario);
+   },{scenario,version});
    await page.setContent(popup);
    await page.waitForFunction(async()=>!!(await chrome.storage.local.get('pagecraftReleaseCheckV1')).pagecraftReleaseCheckV1);
-   if(scenario!=='new')assert.equal(await page.$eval('#ver',e=>e.textContent),'v1.14.14');
+   if(scenario!=='new')assert.equal(await page.$eval('#ver',e=>e.textContent),'v'+version);
    else{
     await page.waitForSelector('button.xupdate');
     for(const dark of ['light','dark']){

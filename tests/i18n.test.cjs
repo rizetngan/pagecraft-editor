@@ -82,14 +82,14 @@ test('the code and the language files name the same texts', () => {
   // The extension pages name theirs in data-i18n / data-i18n-html (i18n.js fill()).
   for (const f of fs.readdirSync('extension').filter(f => f.endsWith('.html'))) for (const m of fs.readFileSync(path.join('extension', f), 'utf8').matchAll(/data-i18n(?:-html)?="([\w.\-]+)"/g)) used.add(m[1]);
   // Keys built from a name: kind.<k>.<part>, tip.<name>, dock.preset.<p>, …
-  for (const k of ['md', 'zip', 'html', 'pdf', 'obsidian']) for (const p of ['name', 'verb', 'short', 'option', 'menu', 'side']) used.add(`kind.${k}.${p}`);
+  for (const k of ['md', 'zip', 'html', 'pdf', 'docx', 'rtf', 'obsidian']) for (const p of ['name', 'verb', 'short', 'option', 'menu', 'side']) used.add(`kind.${k}.${p}`);
   for (const k of ['title', 'title-date', 'date-title', 'prefix']) used.add(`fileName.${k}`);
   for (const k of ['saveAs', 'profile', 'prose', 'cards', 'htmlForm', 'map', 'share', 'fver', 'yaml', 'pending', 'ui', 'htmlManifest', 'shortcut', 'obs', 'ver', 'language', 'animAsk', 'animShot', 'animMiss', 'animWait']) used.add(`tip.${k}`);
   for (const k of ['all', 'mine', 'answers', 'none']) used.add(`dock.preset.${k}`);
   for (const k of ['aboveNoHtml', 'belowNoHtml']) used.add(`card.${k}`);
   for (const k of ['noTextAbove', 'noTextBelow', 'mismatchAbove', 'mismatchBelow']) used.add(`dil.v.${k}`);
   for (const k of ['copy', 'copied', 'mapConnecting', 'mapRetry', 'mapOnline', 'mapFailed', 'mapTimeout', 'mapBack', 'mapTilesFailed', 'mapTileFailed', 'mapCtrl']) used.add(`html.${k}`);
-  for (const k of ['md', 'zip', 'html', 'pdf', 'obsidian']) used.add(`editor.export.${k}`);
+  for (const k of ['md', 'zip', 'html', 'pdf', 'docx', 'rtf', 'obsidian']) used.add(`editor.export.${k}`);
   for (const k of ['text', 'code', 'table', 'list', 'image', 'quote', 'card', 'appblock']) used.add(`editor.type.${k}`);
   used.delete('html.zip');
   assert.deepEqual([...used].filter(k => !(k in en)).sort(), [], 'asked for but missing');

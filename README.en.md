@@ -17,7 +17,7 @@
 ## What it does
 
 - **Local HTML:** Edit source-backed content in the original tab. Format text and links, move blocks, insert rows or tables, paste spreadsheet data, replace or resize images, find and replace, and undo or redo. Save an edited copy without overwriting the original.
-- **ChatGPT:** Choose messages and export directly, or edit the preview first. Export HTML, Markdown, asset ZIPs, PDF via print, or to Obsidian. Supported interactive cards can remain interactive in HTML; other native demos may use screenshots or links.
+- **ChatGPT:** Choose messages and export directly, or edit the preview first. Export HTML, Markdown, asset ZIPs, PDF via print, editable Word (DOCX), RTF, or to Obsidian. DOCX and RTF preserve editable text, headings, tables and links; browser-only interactions become static content or an available preview. Supported interactive cards can remain interactive in HTML; other native demos may use screenshots or links.
 
 - **ChatGPT conversation outline:** Search this conversation or filter prompts and replies. Select an entry to jump to and highlight the original message without opening the editor.
 

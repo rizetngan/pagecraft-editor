@@ -9,6 +9,7 @@ Every format is made on your computer from the conversation as ChatGPT's website
 - [Intelligent UI cards](#intelligent-ui-cards)
 - [HTML page](#html-page)
 - [PDF (print)](#pdf)
+- [Editable Word (DOCX) and RTF](#word-and-rtf)
 - [Obsidian](#obsidian)
 - [Generic or Obsidian Markdown](#generic-or-obsidian-markdown)
 - [Not supported yet](#not-supported-yet)
@@ -107,6 +108,12 @@ Standalone down arrows in supported interactive cards are centered by default. I
 - The default file name is the chat's title. Chrome's own header and footer (date, title, address) do not appear even if the option is ticked.
 
 Known limits: joined emoji (👨‍👩‍👧‍👦) and the joined letters of Devanagari and Malayalam display correctly, but Chrome leaves them out of the text layer, so copy and search miss them; Arabic copies in display order. Images that failed to download show as *[Image not downloaded: …]*.
+
+## Word and RTF
+
+Choose **Word (DOCX)** or **Rich Text (RTF)** in the message selection or editing workbench. Export the selected messages as they are, or edit the draft first and export your changes. These are native documents: you can select and edit text, headings and tables in a compatible editor. DOCX is best for continued editing in Word; RTF is an alternative for editors that accept rich text.
+
+Available images are embedded. A diagram or interactive card keeps any available picture or static text; forms, animations and embedded apps do not run in the document. Complex styling and active browser layout are not reproduced; use HTML for interactive fidelity. No changes are made to the original chat. Local HTML continues to use its separate **Save copy** action.
 
 ## Obsidian
 

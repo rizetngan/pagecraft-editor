@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.14.14';
+  const version='1.14.15';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -42,7 +42,7 @@
 <div class="view" id="listView"><div class="sbf"><button class="fchip" id="all">${esc(t('side.all'))}</button><button class="fchip" id="mine">${esc(t('side.mine'))}</button><button class="fchip" id="answers">${esc(t('side.answers'))}</button><button class="fchip" id="invert">${esc(t('side.invert'))}</button><button class="fchip" id="none">${esc(t('side.none'))}</button></div>
 <div id="list"></div>
 <div class="sbfoot"><div class="stx" id="stx"><div id="status" role="status" aria-live="polite"></div><button id="stop" disabled title="${esc(t('side.stopTip'))}">${icon('stop')}${esc(t('side.stop'))}</button></div><textarea id="output" hidden readonly aria-label="${esc(t('side.previewLabel'))}"></textarea>
-<div class="sbrow"><span id="count">${esc(t('side.count',0,0))}</span><button id="edit" type="button">${esc(t('side.edit'))}</button><span class="opill" id="exportPill"><button id="export" type="button" aria-expanded="false" aria-controls="exportFormats">${esc(t('side.export'))}<span aria-hidden="true">⌄</span></button></span><div id="exportFormats" hidden role="group" aria-label="${esc(t('side.export'))}">${['html','html-theme','pdf','md','zip','obsidian'].map(k=>`<button type="button" data-format="${k}">${esc(t(k==='html-theme'?'kind.htmlTheme.side':'kind.'+k+'.side'))}</button>`).join('')}<button type="button" id="obsOpen" hidden>${esc(t('side.obsOpen'))}</button></div></div>
+<div class="sbrow"><span id="count">${esc(t('side.count',0,0))}</span><button id="edit" type="button">${esc(t('side.edit'))}</button><span class="opill" id="exportPill"><button id="export" type="button" aria-expanded="false" aria-controls="exportFormats">${esc(t('side.export'))}<span aria-hidden="true">⌄</span></button></span><div id="exportFormats" hidden role="group" aria-label="${esc(t('side.export'))}">${['html','html-theme','pdf','docx','rtf','md','zip','obsidian'].map(k=>`<button type="button" data-format="${k}">${esc(t(k==='html-theme'?'kind.htmlTheme.side':'kind.'+k+'.side'))}</button>`).join('')}<button type="button" id="obsOpen" hidden>${esc(t('side.obsOpen'))}</button></div></div>
 ${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>'}<button class="lnk" id="useFolder" hidden>${esc(t('side.htmlBig'))}</button></div></div>
 <div class="view setview" id="setView" hidden></div></div>`;
   const $=id=>ui.getElementById(id),route=()=>location.origin+location.pathname,seconds=ms=>(ms/1000).toFixed(2);
@@ -1007,9 +1007,18 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
   // 文件名 settings: title and date in the chosen order, the version at the end only when asked.
   function filename(ext){return `${Settings.fileBase(cfg(),{title:state.title})}.${ext}`;}
   async function run(mode,deliver,draft=null){if(busyFlag)return;const switchableTheme=mode==='html-theme';if(switchableTheme)mode='html';controller=new AbortController();busy(true);const started=performance.now();let done=false;try{await settings.ready;
-    const result=draft?await buildEdited(draft,mode):await build(mode==='zip'||mode==='html'||mode==='pdf'||mode==='obsidian',mode);if(mode!=='html'){$('output').value=result.md;if(mode==='preview')$('output').hidden=false;}
+    const office=mode==='docx'||mode==='rtf',sourceMode=office?'html':mode;
+    const result=draft?await buildEdited(draft,sourceMode):await build(sourceMode==='zip'||sourceMode==='html'||sourceMode==='pdf'||sourceMode==='obsidian',sourceMode);if(mode!=='html'){$('output').value=result.md;if(mode==='preview')$('output').hidden=false;}
     if(mode==='pdf'||mode==='obsidian'){assertCurrent();await deliver(result);}
-    else if(mode!=='preview'){let blob;if(mode==='html')blob=await htmlBlob(result,switchableTheme);else if(mode==='zip'){
+    else if(mode!=='preview'){let blob;if(mode==='html')blob=await htmlBlob(result,switchableTheme);
+    else if(office){
+      if(!globalThis.PageCraftOffice||!globalThis.ChatExportHtml)throw Error(t('err.htmlModule'));
+      const out=await globalThis.ChatExportHtml.build({title:draft?.title||state.title,url:state.url,version,form:'single',theme:'light',
+        roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:false,items:result.items,assets:result.assets,
+        warnings:result.warnings,exportHeader:result.exportHeader});
+      assertCurrent();
+      blob=await globalThis.PageCraftOffice.build(mode,{html:out.html,assets:result.assets,fallbackImage:t('editor.vector.asset')});
+    }else if(mode==='zip'){
       const zip=new JSZip();zip.file('conversation.md',result.md);for(const asset of result.assets)zip.file(asset.path,asset.blob);
       const live=await buildEdited(draft,'html',result.learningResult),htmlOut=await globalThis.ChatExportHtml.build({title:state.title,url:state.url,version,form:'single',roles:{user:Settings.role(cfg(),'user'),assistant:Settings.role(cfg(),'assistant')},maps:cfg().htmlMap,items:live.items,assets:live.assets,warnings:live.warnings,theme:live.theme,exportHeader:live.exportHeader,exportedAt:new Date().toISOString()});
       zip.file('conversation.html',htmlOut.html);for(const file of htmlOut.files||[])zip.file(file.path,file.blob);
@@ -1240,7 +1249,7 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
   // input box, which changes with its redesigns): to the right of the input box, or the corner.
   const dockHost=document.createElement('div');dockHost.dataset.archiveOwned='fast-text-dock';dockHost.hidden=true;document.documentElement.append(dockHost);
   const dui=dockHost.attachShadow({mode:'open'}),D=id=>dui.getElementById(id);
-  const kindMenu=[['md','file','dock.md.sub'],['zip','archive','dock.zip.sub'],['html','code',''],['pdf','printer','dock.pdf.sub'],['obsidian','gem','dock.obsidian.sub']];
+  const kindMenu=[['md','file','dock.md.sub'],['zip','archive','dock.zip.sub'],['html','code',''],['pdf','printer','dock.pdf.sub'],['docx','file','dock.docx.sub'],['rtf','file','dock.rtf.sub'],['obsidian','gem','dock.obsidian.sub']];
   // Injected by hand (tests, the live bundle) the buttons stay hidden and need no styles.
   dui.innerHTML=`<style>${resident?UI.css+UI.pageCss+pageChromeCss:''}:host([hidden]){display:none!important}</style><div class="cx" id="droot" lang="${I18n.tag}"><div class="dock" id="dock">
 <div class="spl pri"><button class="main" id="dSelect" title="${esc(t('dock.selectTip'))}">${icon('list')}<span>${esc(t('dock.select'))}</span></button><button class="arr" data-menu="mSelect" title="${esc(t('dock.quick'))}" aria-haspopup="menu" aria-expanded="false">${icon('chev')}</button>
@@ -1310,7 +1319,7 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
   }
   function positionToast(){const r=D('dock').getBoundingClientRect(),t=D('toast');t.style.right=`${Math.max(8,innerWidth-r.right)}px`;t.style.bottom=`${Math.max(8,innerHeight-r.top+8)}px`;}
   function theme(){const h=document.documentElement,dark=h.classList.contains('dark')||!h.classList.contains('light')&&!!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;$('sb').classList.toggle('dark',dark);D('droot').classList.toggle('dark',dark);}
-  const extOf=kind=>({md:'md',zip:'zip',html:cfg().htmlForm==='single'?'html':'html.zip',pdf:'pdf',obsidian:'md'})[kind];
+  const extOf=kind=>({md:'md',zip:'zip',html:cfg().htmlForm==='single'?'html':'html.zip',pdf:'pdf',docx:'docx',rtf:'rtf',obsidian:'md'})[kind];
   function syncSettings(){const v=cfg(),k=v.exportKind;
     const obs=k==='obsidian';
     $('obsOpen').hidden=!obs;obsidianState();
