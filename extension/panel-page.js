@@ -19,7 +19,28 @@
   const checkIcon='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M4.6 9a8 8 0 0 1 13.2-2.8L20 9m-16 6 2.2 2.8A8 8 0 0 0 19.4 15"/></svg>';
   const versions=`<div class="xversions">${canCheck?`<button id="checkUpdate" class="xcheck" type="button" aria-label="${checkLabel}" title="${checkLabel}">${checkIcon}</button>`:''}${ver}</div>`;
   const warn=`<div class="xwarn" id="warn" hidden><span id="warnText"></span><button class="xb ghost sm" id="warnBtn" type="button"></button></div>`;
-  const updateSteps=popup?`<section class="xupgrade" id="updateSteps" aria-label="${esc(t('panel.updateGuideTitle'))}" hidden><p id="updateStatus" role="status"></p><div class="xupgrade-actions"><button class="xb ghost sm" type="button" id="showUpdateZip" hidden>${esc(t('panel.findUpdateZip'))}</button><button class="xb ghost sm" type="button" id="showUpdateFolder" hidden>${esc(t('panel.findUpdateFolder'))}</button><button class="xb pri sm" type="button" id="applyDownloadedUpdate" hidden>${esc(t('panel.reloadExtension'))}</button></div></section>`:'';
+  const stepButton=(id,label,primary=false)=>`<button class="xb ${primary?'pri':'ghost'} sm" type="button" id="${id}">${esc(label)}</button>`;
+  const updateSteps=popup?`<section class="xupgrade" id="updateSteps" aria-label="${esc(t('panel.updateGuideTitle'))}" hidden>
+    <div class="xupgrade-head"><p id="updateStatus" role="status"></p><button type="button" id="toggleUpdateGuide" aria-expanded="false" aria-controls="updateGuide" hidden>${esc(t('panel.installMethods'))}<span aria-hidden="true"></span></button></div>
+    <div class="xupgrade-guide" id="updateGuide" hidden>
+      <div class="xupgrade-modes" role="group" aria-label="${esc(t('panel.installMethods'))}">
+        <button type="button" id="keepUpdate" aria-pressed="true" aria-controls="keepUpdateSteps">${esc(t('panel.updateInPlace'))}</button>
+        <button type="button" id="freshUpdate" aria-pressed="false" aria-controls="freshUpdateSteps">${esc(t('panel.updateFresh'))}</button>
+      </div>
+      <ol id="keepUpdateSteps" class="xupgrade-steps" aria-label="${esc(t('panel.updateInPlace'))}">
+        <li><span>${esc(t('panel.updateFindFiles'))}</span><div class="xupgrade-actions">
+          ${stepButton('showUpdateZip',t('panel.findUpdateZip'))}${stepButton('showUpdateFolder',t('panel.findUpdateFolder'))}</div>
+          <small>${esc(t('panel.updateSourcePath'))}</small></li>
+        <li><span>${esc(t('panel.updateReplaceFiles'))}</span></li>
+        <li><div class="xupgrade-actions">${stepButton('applyDownloadedUpdate',t('panel.reloadExtension'),true)}</div></li>
+      </ol>
+      <ol id="freshUpdateSteps" class="xupgrade-steps" aria-label="${esc(t('panel.updateFresh'))}" hidden>
+        <li><div class="xupgrade-actions">${stepButton('showFreshUpdateZip',t('panel.findUpdateZip'))}</div></li>
+        <li><span>${esc(t('panel.updateRemoveOld'))}</span><small>${esc(t('panel.updateBackupFirst'))}</small>
+          <div class="xupgrade-actions">${stepButton('openUpdateManager',t('panel.updateOpenManager'))}</div></li>
+        <li><span>${esc(t('panel.updateDragZip'))}</span><small>${esc(t('panel.updateDeveloperMode'))}</small></li>
+      </ol>
+    </div></section>`:'';
   const form=repo;
   const foot=`<div class="xft">${popup?`<a id="openTab" href="#">${icon('ext')}${esc(t('panel.openTab'))}</a>`:''}<span class="grow"></span><a href="${esc(form)}" target="_blank" rel="noopener">${esc(t('panel.feedback'))}</a><a href="${repo}" target="_blank" rel="noopener">GitHub</a></div>`;
   body.innerHTML=popup
@@ -34,7 +55,18 @@
   if(popup&&globalThis.PageCraftReleaseCheck){
     const options={storage:chrome.storage.local},refresh=$('checkUpdate'),key='pagecraftPendingUpdateV1';
     const savedBadge=$('ver'),guide=$('updateSteps'),status=$('updateStatus');
-    const zip=$('showUpdateZip'),folder=$('showUpdateFolder'),apply=$('applyDownloadedUpdate');
+    const zip=$('showUpdateZip'),freshZip=$('showFreshUpdateZip'),folder=$('showUpdateFolder'),apply=$('applyDownloadedUpdate');
+    const toggle=$('toggleUpdateGuide'),details=$('updateGuide'),keep=$('keepUpdate'),fresh=$('freshUpdate'),manager=$('openUpdateManager');
+    const openGuide=open=>{details.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
+    toggle.onclick=()=>openGuide(details.hidden);
+    function selectMethod(reinstall){
+      keep.setAttribute('aria-pressed',String(!reinstall));
+      fresh.setAttribute('aria-pressed',String(reinstall));
+      $('keepUpdateSteps').hidden=reinstall;
+      $('freshUpdateSteps').hidden=!reinstall;
+    }
+    keep.onclick=()=>selectMethod(false);
+    fresh.onclick=()=>selectMethod(true);
     const downloads=chrome.downloads;
     let offered=null,busy=false,pending=null,download=null,revision=0,reloading=false;
     const validVersion=v=>typeof v==='string'&&/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(v);
@@ -50,10 +82,12 @@
       const waiting=download?.state==='in_progress';
       guide.hidden=false;
       status.textContent=t(done?'panel.updateApplied':pending.attempted?'panel.updateStillOld':complete?'panel.updateReady':waiting?'panel.updateDownloading':'panel.updateMissing',done?'v'+loaded:version,'v'+loaded);
-      zip.hidden=done||!complete;
-      folder.hidden=done||(!complete&&!pending.attempted);
-      apply.hidden=folder.hidden;
-      if(stale&&!done&&!folder.hidden)$('warn').hidden=true;
+      guide.classList.toggle('ready',complete&&!pending.attempted&&!done);
+      toggle.hidden=done||(!complete&&!pending.attempted);
+      zip.disabled=freshZip.disabled=!complete;
+      if(toggle.hidden){openGuide(false);selectMethod(false);}
+      if(stale&&!done&&!toggle.hidden)$('warn').hidden=true;
+      renderRelease(offered);
     }
     async function inspect(saved=pending){
       const ticket=++revision;
@@ -78,15 +112,17 @@
       if(pending?.id===delta.id&&(delta.state||delta.exists))void inspect();
     });
     downloads?.onErased?.addListener(id=>{if(pending?.id===id)void inspect();});
-    zip.onclick=async()=>{
+    zip.onclick=freshZip.onclick=async()=>{
       await inspect();
-      if(zip.hidden)return;
+      if(zip.disabled)return;
       try{downloads.show(pending.id);}catch{say(t('panel.updateDownloadError'),true);}
     };
-    folder.onclick=async()=>{
-      try{await chrome.tabs.create({url:'chrome://extensions/?id='+chrome.runtime.id});}
+    async function openManagement(specific){
+      try{await chrome.tabs.create({url:specific?'chrome://extensions/?id='+chrome.runtime.id:'chrome://extensions/'});}
       catch{say(t('panel.updateFolderError'),true);}
-    };
+    }
+    folder.onclick=()=>openManagement(true);
+    manager.onclick=()=>openManagement(false);
     apply.onclick=async()=>{
       if(reloading||!pending)return;
       reloading=true;apply.disabled=true;
@@ -112,12 +148,14 @@
     }
     function renderRelease(release){
       const badge=$('ver');
-      if(offered?.version===release?.version)return;
       offered=release;
+      const alreadyDownloaded=pending?.version===release?.version&&download?.state==='complete'&&download.exists!==false;
+      const available=release&&!alreadyDownloaded?release:null;
+      if(available?badge.dataset.release===available.version:badge===savedBadge)return;
       let next=savedBadge;
-      if(release){
+      if(available){
         const button=document.createElement('button');
-        button.id='ver';button.type='button';button.className='xver xupdate';
+        button.id='ver';button.type='button';button.className='xver xupdate';button.dataset.release=available.version;
         button.textContent=t('panel.updateAvailable','v'+release.version);
         button.title=t('panel.updateTip','v'+loaded);
         button.onclick=async()=>{
@@ -296,13 +334,29 @@ body[data-page=popup]{width:360px;max-width:100%}
 .cx .xhd .xupdate:hover{border-color:var(--pri)}
 .cx .xhd .xupdate:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 .cx .xhd .xupdate:disabled{cursor:wait}
-.xupgrade{margin:0 12px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
-.xupgrade p{margin:0;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
-.xupgrade-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.xupgrade-actions:has(>button:not([hidden])){margin-top:8px}
-.xupgrade-actions:not(:has(>button:not([hidden]))){display:none}
-.cx .xupgrade-actions .xb{min-width:0;max-width:100%;white-space:normal;height:auto;min-height:28px;overflow-wrap:anywhere;text-align:center}
-.xupgrade[hidden],.cx .xupgrade-actions .xb[hidden]{display:none}
+.xupgrade{margin:0 12px 10px;border:1px solid var(--line);border-radius:12px}
+.xupgrade[hidden],.xupgrade [hidden]{display:none}
+.xupgrade-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;padding:5px 9px 5px 10px;color:var(--muted)}
+.xupgrade.ready #updateStatus::before{content:'✓';margin-inline-end:5px}
+.xupgrade-head p{margin:0;min-width:0;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.cx #toggleUpdateGuide{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:28px;padding:3px 6px;border:0;border-radius:7px;background:none;color:var(--text);font-family:inherit;font-size:12px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;text-align:start;cursor:pointer}
+.cx #toggleUpdateGuide[hidden]{display:none}
+#toggleUpdateGuide span{flex:none;width:6px;height:6px;margin:0 2px 3px 0;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
+#toggleUpdateGuide[aria-expanded=true] span{margin-block:3px 0;transform:rotate(225deg)}
+.cx #toggleUpdateGuide:hover,.xupgrade-modes button:hover{background:var(--bg)}
+.cx .xupgrade button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.xupgrade-guide{padding:8px 10px 10px;border-top:1px solid var(--line)}
+.xupgrade-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;border:1px solid var(--line);border-radius:9px;padding:3px;background:var(--bg)}
+.xupgrade-modes button{border:0;background:none;color:var(--muted);border-radius:6px;min-height:28px;padding:4px 5px;font:inherit;font-size:12px;line-height:1.35;overflow-wrap:anywhere;cursor:pointer}
+.xupgrade-modes button[aria-pressed=true]{background:var(--surface);color:var(--text);font-weight:650;box-shadow:inset 0 0 0 1px var(--line)}
+.xupgrade-steps{display:grid;gap:14px;list-style:none;counter-reset:upgrade-step;margin:10px 0 0;padding:0}
+.xupgrade-steps li{position:relative;min-height:20px;padding-inline-start:27px;counter-increment:upgrade-step;overflow-wrap:anywhere;font-size:12px;line-height:1.45}
+.xupgrade-steps li::before{content:counter(upgrade-step);position:absolute;inset-inline-start:0;inset-block-start:0;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;border:1px solid var(--line);color:var(--muted);background:var(--surface);font-size:10px;line-height:1}
+.xupgrade-steps li:not(:last-child)::after{content:'';position:absolute;inset-inline-start:7px;bottom:-9px;width:5px;height:5px;transform:rotate(45deg);border:solid var(--muted);border-width:0 1px 1px 0}
+.xupgrade-steps small{display:block;margin:3px 0 0;font-size:11px;line-height:1.45;color:var(--muted)}
+.xupgrade-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.xupgrade-actions:first-child{margin-top:-3px}
+.cx .xupgrade-actions .xb{min-width:0;max-width:100%;white-space:normal;height:auto;min-height:25px;overflow-wrap:anywhere;text-align:center;font-size:11.5px}
 .xhero{margin:0 12px;padding:14px 14px 12px;border-radius:16px;background:var(--bg)}
 .xk{font-size:11.5px;color:var(--muted);font-weight:500}
 .xt{font-size:16px;font-weight:600;margin-top:2px;line-height:1.35;overflow-wrap:anywhere}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.21 · Compact installation guide
+
+- The update banner is collapsed by default. Expand it for two short, three-step paths: update in place or clean reinstall.
+- The clean reinstall path warns before removal and opens the Extensions page; PageCraft never removes itself.
+- Existing download, version verification and reload behavior are unchanged.
+
 ## 1.14.20 · Guided ZIP updates
 
 - Click the toolbar refresh icon to check GitHub and download the new official ZIP if available. Automatic checks only show the available version.
