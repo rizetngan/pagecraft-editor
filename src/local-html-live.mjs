@@ -8,6 +8,7 @@ import {mountGutter} from './local-html-gutter.mjs';
 import {makeDocumentTools,markupOf,restoreMarkup} from './local-html-doc.mjs';
 import {mountDocUI} from './local-html-doc-ui.mjs';
 import {mountLocalGraphs} from './local-html-diagram.mjs';
+import {makeOriginalSave} from './local-html-original-save.mjs';
 
 const editableTags='h1,h2,h3,h4,h5,h6,p,li,td,th,dd,dt,figcaption,blockquote,pre,img,svg,[id]';
 const readText=(root)=>{
@@ -185,8 +186,8 @@ function makeNotice(doc,fn){
  const title=doc.createElement('b');title.textContent='原页编辑';aside.append(title);
  const status=doc.createElement('span');status.setAttribute('role','status');
  const controls={};
- for(const [key,label] of Object.entries({undo:'撤销',redo:'重做',find:'查找替换',save:'另存 HTML',close:'关闭'})){
-  const b=doc.createElement('button');b.type='button';b.dataset.action=key;b.textContent=label;b.title={undo:'撤销（Ctrl+Z，编辑正文时优先撤销输入）',redo:'重做（Ctrl+Shift+Z）',find:'查找替换（Ctrl+Shift+H）',save:'另存 HTML 副本（Ctrl+S）',close:'退出原页编辑'}[key];if(key==='save')b.className='solid';b.onmousedown=e=>e.preventDefault();b.onclick=()=>fn(key);controls[key]=b;aside.append(b);
+ for(const [key,label] of Object.entries({undo:'撤销',redo:'重做',find:'查找替换',original:'保存',save:'另存 HTML',close:'关闭'})){
+  const b=doc.createElement('button');b.type='button';b.dataset.action=key;b.textContent=label;b.title={undo:'撤销（Ctrl+Z，编辑正文时优先撤销输入）',redo:'重做（Ctrl+Shift+Z）',find:'查找替换（Ctrl+Shift+H）',original:'保存回原 HTML，首次需选择并授权原文件',save:'另存 HTML 副本（Ctrl+S）',close:'退出原页编辑'}[key];if(key==='original')b.className='solid';b.onmousedown=e=>e.preventDefault();b.onclick=e=>{if(key!=='original'||e.isTrusted)return fn(key);};controls[key]=b;aside.append(b);
  }
  aside.append(status);doc.documentElement.append(box);return {box,controls,status};
 }
@@ -194,9 +195,11 @@ export function startLive(doc,raw,bom,name,{graphEditorUrl=globalThis.chrome?.ru
  const root=inspect(raw),data=root.data, model=new Map(), undo=[],redo=[];
  const staticTree=!data?component(raw,{tree:root.tree}):null;
  const richCache=new Map();
- let current=null,selected=null,suspended=false,baseline=new WeakMap(),observer=null,lastSaved=null,tableCell=null;
+ let current=null,selected=null,suspended=false,baseline=new WeakMap(),observer=null,lastSaved=null,tableCell=null,savingOriginal=false;
  const scope=doc.defaultView;
- const ui=makeNotice(doc,action);
+ const ui=makeNotice(doc,action),originalSave=makeOriginalSave(scope,raw,bom,name);
+ ui.controls.original.hidden=!originalSave.supported;
+ if(!originalSave.supported)ui.controls.save.className='solid';
  const abort=new scope.AbortController();
  const layout=makeLayout(doc,t=>{
    if(!data)return doc.body.contains(t)?{root:doc.body,raw,key:'$static'}:null;
@@ -206,7 +209,7 @@ export function startLive(doc,raw,bom,name,{graphEditorUrl=globalThis.chrome?.ru
    return typeof source==='string'?{root:b.el,raw:source,key:b.path.join('/'),path:b.path,children:b.children}:null;
  });
  let noteTimer;
- const note=s=>{ui.status.textContent=s;scope.clearTimeout(noteTimer);noteTimer=scope.setTimeout(()=>{ui.status.textContent='';},4200);};
+ const note=(s,keep=false)=>{ui.status.textContent=s;scope.clearTimeout(noteTimer);if(!keep)noteTimer=scope.setTimeout(()=>{ui.status.textContent='';},4200);};
  function buttons(){
    ui.controls.undo.disabled=!undo.length;ui.controls.redo.disabled=!redo.length;
  }
@@ -547,13 +550,37 @@ export function startLive(doc,raw,bom,name,{graphEditorUrl=globalThis.chrome?.ru
    for(const q of qOps)result=dropArrayItem(result,root.a,q.b.qaPath);
    return result;
  }
+ async function saveOriginal(){
+   if(savingOriginal)return;
+   savingOriginal=true;ui.controls.original.disabled=true;ui.controls.close.disabled=true;
+   ui.controls.original.setAttribute('aria-busy','true');
+   let savedModel;
+   note(originalSave.bound?'正在保存原 HTML…':'请选择当前打开的原 HTML（首次保存需授权）。',true);
+   try{
+     const written=await originalSave.write(()=>{
+       if(!finish())throw Error('当前文字尚未提交，请完成编辑后再保存。');
+       const source=exportSource();savedModel=new Map(model);return source;
+     });
+     lastSaved=savedModel;
+     note(written?'已保存回原 HTML。':'没有需要写回的改动。');
+   }catch(e){
+     if(e?.name==='AbortError')note('已取消保存，原文件未改动。');
+     else if(e?.conflict)note(e.message,true);
+     else note(e?.name==='NotAllowedError'?'无法写入原文件。请重新授权，或使用「另存 HTML」。':(e?.message||'保存失败，请使用「另存 HTML」保留编辑。'),true);
+   }finally{
+     savingOriginal=false;ui.controls.original.disabled=false;ui.controls.close.disabled=false;
+     ui.controls.original.removeAttribute('aria-busy');
+   }
+ }
  function action(k){
    if(k==='undo')return restoreStack(undo,redo);
    if(k==='redo')return restoreStack(redo,undo);
    if(k==='find')return docUi.openFind();
    if(!finish())return;
+   if(k==='original')return saveOriginal();
    if(k==='close'){
-     if(model.size&&(!lastSaved||lastSaved.size!==model.size||[...model].some(([key,value])=>lastSaved.get(key)!==value))&&!scope.confirm('退出原页编辑？未另存的编辑不会写入原文件。'))return;
+     if(savingOriginal)return;
+     if(model.size&&(!lastSaved||lastSaved.size!==model.size||[...model].some(([key,value])=>lastSaved.get(key)!==value))&&!scope.confirm('退出原页编辑？未保存或另存的改动将丢失。'))return;
      suspended=true;scope.clearTimeout(noteTimer);gutter.destroy();tableEdges.destroy();docUi.destroy();abort.abort();observer?.disconnect();ui.box.remove();layoutStyle.remove();scope.location.reload();return;
    }
    if(k==='save'){

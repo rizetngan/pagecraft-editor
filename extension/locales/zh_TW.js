@@ -256,6 +256,8 @@
 
   'dock.select': "選擇訊息",
   'dock.selectTip': '開啟側邊欄，勾選要匯出的訊息',
+  'dock.moveTip': "按住可拖曳",
+  'dock.autoPlace': "恢復自動位置",
   'dock.quick': '快速選擇',
   'dock.preset.all': '全部訊息（預設）',
   'dock.preset.mine': '只選提問',

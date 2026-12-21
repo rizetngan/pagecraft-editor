@@ -256,6 +256,8 @@
 
   'dock.select': "Nachrichten auswählen",
   'dock.selectTip': 'Seitenleiste öffnen und die zu exportierenden Nachrichten ankreuzen',
+  'dock.moveTip': "Zum Verschieben ziehen",
+  'dock.autoPlace': "Automatische Position wiederherstellen",
   'dock.quick': 'Schnellauswahl',
   'dock.preset.all': 'Alle Nachrichten (Standard)',
   'dock.preset.mine': 'Nur Fragen',

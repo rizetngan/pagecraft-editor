@@ -94,7 +94,7 @@ test('gutter offers a gap insertion and a drag handle without intercepting norma
  const pause=()=>new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)));
  const q=s=>ui.querySelector('[data-gesture="'+s+'"]');
  try{
-  A.deepEqual([...tb.querySelectorAll('button')].map(n=>n.dataset.action),['undo','redo','find','save','close']);
+  A.deepEqual([...tb.querySelectorAll('button:not([hidden])')].map(n=>n.dataset.action),['undo','redo','find','save','close']);
   mouse(d.querySelector('main'),'pointermove',100,223);await pause();A(!q('insert').hidden);q('insert').click();ed.docSurface.shadowRoot.querySelector('[aria-label="插入空行"]').click();
   A(d.querySelector('main > #a + div + #b'));
   mouse(d.querySelector('#one'),'pointermove',129,87);await pause();A(!q('drag').parentElement.hidden);

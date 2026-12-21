@@ -262,6 +262,8 @@
   // The buttons beside ChatGPT's input box
   'dock.select': "Select messages",
   'dock.selectTip': 'Open the sidebar and tick the messages to export',
+  'dock.moveTip': "Drag to move",
+  'dock.autoPlace': "Restore automatic position",
   'dock.quick': 'Quick select',
   'dock.preset.all': 'All messages (default)',
   'dock.preset.mine': 'Questions only',

@@ -256,6 +256,8 @@
 
   'dock.select': "메시지 선택",
   'dock.selectTip': '사이드바를 열어 내보낼 메시지를 체크',
+  'dock.moveTip': "끌어서 이동",
+  'dock.autoPlace': "자동 위치로 복원",
   'dock.quick': '빠른 선택',
   'dock.preset.all': '모든 메시지(기본)',
   'dock.preset.mine': '질문만',

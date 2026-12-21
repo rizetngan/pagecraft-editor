@@ -256,6 +256,8 @@
 
   'dock.select': "选择消息",
   'dock.selectTip': '打开侧边栏，勾选要导出的消息',
+  'dock.moveTip': "按住可拖动",
+  'dock.autoPlace': "恢复自动位置",
   'dock.quick': '快速选择',
   'dock.preset.all': '全部消息（默认）',
   'dock.preset.mine': '只选提问',

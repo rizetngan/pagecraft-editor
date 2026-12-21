@@ -256,6 +256,8 @@
 
   'dock.select': "Selecionar mensagens",
   'dock.selectTip': 'Abrir a barra lateral e marcar as mensagens a exportar',
+  'dock.moveTip': "Arraste para mover",
+  'dock.autoPlace': "Restaurar a posição automática",
   'dock.quick': 'Seleção rápida',
   'dock.preset.all': 'Todas as mensagens (padrão)',
   'dock.preset.mine': 'Só perguntas',

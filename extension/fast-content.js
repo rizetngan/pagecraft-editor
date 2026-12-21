@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.14.17';
+  const version='1.14.19';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -40,7 +40,7 @@
 .cx .format-confirm:empty{display:none}
 .cx .menu .choose-next{justify-content:center;background:var(--tint);font-weight:600}
 .sbrow{flex-wrap:wrap}#count{flex:1 1 110px;overflow:visible}#exportPill{min-width:0;max-width:100%}#exportFormats{min-width:min(154px,100%);max-height:calc(100dvh - 115px);overflow:auto;overscroll-behavior:contain}#exportFormats button{overflow-wrap:anywhere}
-.dock{max-width:calc(100vw - 16px)}.spl>button{white-space:normal;overflow-wrap:anywhere;line-height:1.35}.spl>button span,.cx .mi small{min-width:0}.cx .menu{width:min(280px,calc(100vw - 16px));min-width:0;overflow:auto;overscroll-behavior:contain}.cx .mi{flex-wrap:wrap;overflow-wrap:anywhere}.cx .mi small{flex:0 1 auto}
+.dock{max-width:calc(100vw - 16px)}.dock .main{cursor:grab;touch-action:none;user-select:none}.dock.dragging .main{cursor:grabbing}.spl>button{white-space:normal;overflow-wrap:anywhere;line-height:1.35}.spl>button span,.cx .mi small{min-width:0}.cx .menu{width:min(280px,calc(100vw - 16px));min-width:0;overflow:auto;overscroll-behavior:contain}.cx .mi{flex-wrap:wrap;overflow-wrap:anywhere}.cx .mi small{flex:0 1 auto}
 
 @supports (backdrop-filter:blur(12px)){.cx .menu,.cx #exportFormats,.cx .toast{background:var(--pc-glass);backdrop-filter:blur(12px)}}
 @media (prefers-reduced-transparency:reduce){.cx .menu,.cx #exportFormats,.cx .toast{background:var(--surface);backdrop-filter:none}}
@@ -1278,12 +1278,13 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
   const kindMenu=[['md','file','dock.md.sub'],['zip','archive','dock.zip.sub'],['html','code',''],['pdf','printer','dock.pdf.sub'],['docx','file','dock.docx.sub'],['rtf','file','dock.rtf.sub'],['obsidian','gem','dock.obsidian.sub']];
   // Injected by hand (tests, the live bundle) the buttons stay hidden and need no styles.
   dui.innerHTML=`<style>${resident?UI.css+UI.pageCss+pageChromeCss:''}:host([hidden]){display:none!important}</style><div class="cx" id="droot" lang="${I18n.tag}"><div class="dock" id="dock">
-<div class="spl pri"><button class="main" id="dSelect" title="${esc(t('dock.selectTip'))}">${icon('list')}<span>${esc(t('dock.select'))}</span></button><button class="arr" data-menu="mSelect" title="${esc(t('dock.quick'))}" aria-haspopup="menu" aria-expanded="false">${icon('chev')}</button>
-<div class="menu" id="mSelect" role="menu" hidden><div class="mlab">${esc(t('dock.quick'))}</div>${['all','mine','answers','none'].map(v=>`<button class="mi" role="menuitem" data-preset="${v}">${esc(t(`dock.preset.${v}`))}</button>`).join('')}<div class="msep"></div><div class="mlab">${esc(t('dock.kindsHint'))}</div>${kindMenu.map(([v,ic,sub])=>`<button class="mi" role="menuitemradio" data-kind="${v}">${icon(ic)}${esc(t(`kind.${v}.menu`))}<small data-sub="${v}">${sub?esc(t(sub)):''}</small><span class="ok">${icon('check')}</span><span class="format-confirm" role="status"></span></button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="settings">${icon('gear')}${esc(t('dock.settings'))}</button><button class="mi choose-next" role="menuitem" data-open="list">${esc(t('dock.chooseNext'))}</button><div class="mfoot">PageCraft Editor v${version}</div></div></div>
+<div class="spl pri"><button class="main" id="dSelect" title="${esc(t('dock.selectTip')+' · '+t('dock.moveTip'))}" aria-label="${esc(t('dock.select'))}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight">${icon('list')}<span>${esc(t('dock.select'))}</span></button><button class="arr" data-menu="mSelect" title="${esc(t('dock.quick'))}" aria-haspopup="menu" aria-expanded="false">${icon('chev')}</button>
+<div class="menu" id="mSelect" role="menu" hidden><div class="mlab">${esc(t('dock.quick'))}</div>${['all','mine','answers','none'].map(v=>`<button class="mi" role="menuitem" data-preset="${v}">${esc(t(`dock.preset.${v}`))}</button>`).join('')}<div class="msep"></div><div class="mlab">${esc(t('dock.kindsHint'))}</div>${kindMenu.map(([v,ic,sub])=>`<button class="mi" role="menuitemradio" data-kind="${v}">${icon(ic)}${esc(t(`kind.${v}.menu`))}<small data-sub="${v}">${sub?esc(t(sub)):''}</small><span class="ok">${icon('check')}</span><span class="format-confirm" role="status"></span></button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="settings">${icon('gear')}${esc(t('dock.settings'))}</button><button class="mi choose-next" role="menuitem" data-open="list">${esc(t('dock.chooseNext'))}</button><button class="mi" role="menuitem" id="dockAuto" hidden>${icon('refresh')}${esc(t('dock.autoPlace'))}</button><div class="mfoot">PageCraft Editor v${version}</div></div></div>
 </div><div class="toast" id="toast" role="status"></div></div>`;
   const closeMenus=()=>{for(const m of dui.querySelectorAll('.menu'))m.hidden=true;for(const b of dui.querySelectorAll('[data-menu]'))b.setAttribute('aria-expanded','false');for(const n of dui.querySelectorAll('.format-confirm'))n.textContent='';};
   let defaultRequest=0;
   dui.addEventListener('click',async e=>{const button=e.target.closest('button');if(!button)return;
+    if(button.id==='dSelect'&&skipDockClick&&e.detail>0){e.preventDefault();skipDockClick=false;return;}
     if(button.dataset.menu){const m=D(button.dataset.menu),open=m.hidden;closeMenus();m.hidden=!open;button.setAttribute('aria-expanded',String(open));if(open){positionDockMenu();m.querySelector('button')?.focus({preventScroll:true});}return;}
     if(button.dataset.kind){
       const kind=button.dataset.kind,request=++defaultRequest;
@@ -1297,6 +1298,7 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
       return;
     }
     closeMenus();
+    if(button.id==='dockAuto'){saveDock(null);placeDock();dui.querySelector('[data-menu]').focus({preventScroll:true});return;}
     if(button.id==='dSelect')return host.hidden?openSidebar():closeSidebar();
     if(button.dataset.preset)return preset(button.dataset.preset);
     if(button.dataset.open){openSidebar(button.dataset.open);if(button.dataset.open==='list')$('all').focus({preventScroll:true});}
@@ -1306,7 +1308,7 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
     if(menu.hidden)return;
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeMenus();toggle.focus({preventScroll:true});return;}
     if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key)||!menu.contains(e.target))return;
-    const items=[...menu.querySelectorAll('button')],i=items.indexOf(e.target);
+    const items=[...menu.querySelectorAll('button:not([hidden])')],i=items.indexOf(e.target);
     e.preventDefault();items[e.key==='Home'?0:e.key==='End'?items.length-1:(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus();
   });
   document.addEventListener('click',e=>{if(!e.composedPath().includes(dockHost))closeMenus();},true);
@@ -1336,10 +1338,77 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
     const empty=entry?!String(entry.value??entry.textContent??'').trim():!form?.querySelector('#composer-submit-button,[data-testid="send-button"]');
     return {left,right,top,bottom,empty};
   }
+  // Move only the launcher. Store ratios of the usable window, not page or screen pixels.
+  const dockStorageKey='pagecraftDockPlacement',dragHandle=D('dSelect'),dockBox=D('dock');
+  let dockPosition=null,dockMoved=false,dragDock=null,skipDockClick=false;
+  const clamp01=n=>Math.max(0,Math.min(1,n));
+  function dockRange(){
+    const rect=dockBox.getBoundingClientRect(),sidebarWidth=host.hidden?0:$('sb').getBoundingClientRect().width;
+    const maxWidth=innerWidth-sidebarWidth;
+    const right=maxWidth>=rect.width+16?maxWidth:innerWidth;
+    return {dx:Math.max(0,right-16-rect.width),dy:Math.max(0,innerHeight-16-rect.height)};
+  }
+  function dockAt(left,top){
+    const {dx,dy}=dockRange();
+    return {x:dx?clamp01((left-8)/dx):0,y:dy?clamp01((top-8)/dy):0};
+  }
+  function saveDock(position){
+    dockMoved=true;dockPosition=position;D('dockAuto').hidden=!position;
+    try{Promise.resolve(chrome.storage.local.set({[dockStorageKey]:position})).catch(()=>{});}catch{}
+  }
+  if(resident)try{
+    Promise.resolve(chrome.storage.local.get(dockStorageKey)).then(data=>{
+      const p=data?.[dockStorageKey];
+      if(!host.isConnected||dockMoved||dragDock||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return;
+      dockPosition={x:clamp01(p.x),y:clamp01(p.y)};D('dockAuto').hidden=false;placeDock();
+    }).catch(()=>{});
+  }catch{}
+  dragHandle.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0||busyFlag)return;
+    const rect=dockBox.getBoundingClientRect();
+    skipDockClick=false;
+    dragDock={id:e.pointerId,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,previous:dockPosition,active:false};
+    dragHandle.setPointerCapture(e.pointerId);
+  });
+  dragHandle.addEventListener('pointermove',e=>{
+    if(!dragDock||e.pointerId!==dragDock.id)return;
+    const d=dragDock,dx=e.clientX-d.x,dy=e.clientY-d.y;
+    if(!d.active&&Math.hypot(dx,dy)<6)return;
+    if(!d.active){d.active=true;skipDockClick=true;closeMenus();dockBox.classList.add('dragging');}
+    d.leftNow=d.left+dx;d.topNow=d.top+dy;
+    placeDock();
+  });
+  function endDockDrag(cancel=false,pointerId=dragDock?.id){
+    const d=dragDock;if(!d||d.id!==pointerId)return false;
+    dragDock=null;dockBox.classList.remove('dragging');
+    if(dragHandle.hasPointerCapture(d.id))dragHandle.releasePointerCapture(d.id);
+    if(!d.active)return false;
+    if(cancel)dockPosition=d.previous;else saveDock(dockAt(d.leftNow,d.topNow));
+    placeDock();return true;
+  }
+  dragHandle.addEventListener('pointerup',e=>endDockDrag(false,e.pointerId));
+  for(const ev of ['pointercancel','lostpointercapture'])dragHandle.addEventListener(ev,e=>endDockDrag(true,e.pointerId));
+  dragHandle.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&endDockDrag(true)){e.preventDefault();e.stopPropagation();return;}
+    const step={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}[e.key];
+    if(!step||!e.altKey||e.ctrlKey||e.metaKey||busyFlag)return;
+    e.preventDefault();e.stopPropagation();closeMenus();
+    const r=dockBox.getBoundingClientRect();
+    saveDock(dockAt(r.left+step[0],r.top+step[1]));placeDock();
+  });
   function placeDock(){const v=cfg(),dock=D('dock'),sidebar=$('sb');
     const sidebarScale=sidebar.currentCSSZoom||1;sidebar.style.maxWidth=innerWidth/sidebarScale+'px';dockHost.hidden=!resident||!v.dockShow||!!editorInstance;dock.classList.toggle('busy',busyFlag);if(dockHost.hidden)return;
-    const W=innerWidth,H=innerHeight,side=host.hidden?0:Math.min(372,W),s=dock.style;const box=composerBounds();
+    const W=innerWidth,H=innerHeight,side=host.hidden?0:Math.min(372,W),s=dock.style;
     s.left=s.right='';dock.classList.remove('narrow','compact');
+    if(dockPosition||dragDock?.active){
+      dock.classList.add('compact');
+      const {dx,dy}=dockRange(),scale=dock.currentCSSZoom||1;
+      const p=dragDock?.active?dockAt(dragDock.leftNow,dragDock.topNow):dockPosition;
+      s.left=(8+dx*p.x)/scale+'px';
+      s.bottom=Math.max(8,H-(8+dy*p.y)-dock.getBoundingClientRect().height)/scale+'px';
+      positionDockMenu();positionToast();notice.place();return;
+    }
+    const box=composerBounds();
     // Where they would cover the input box (its send and voice buttons): smaller, without the format, just above it.
     const above=right=>{dock.classList.add('compact');s.right=`${right}px`;s.bottom=`${Math.max(8,H-box.top+10)}px`;};
     // In the collapsed empty state ChatGPT can swap Send and Voice in a gutter

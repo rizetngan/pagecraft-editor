@@ -256,6 +256,8 @@
 
   'dock.select': "メッセージを選択",
   'dock.selectTip': 'サイドバーを開いて、エクスポートするメッセージにチェックを入れる',
+  'dock.moveTip': "ドラッグして移動",
+  'dock.autoPlace': "自動位置に戻す",
   'dock.quick': 'クイック選択',
   'dock.preset.all': 'すべてのメッセージ（既定）',
   'dock.preset.mine': '質問のみ',
