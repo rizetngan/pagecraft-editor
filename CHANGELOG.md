@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.20 · Guided ZIP updates
+
+- Click the toolbar refresh icon to check GitHub and download the new official ZIP if available. Automatic checks only show the available version.
+- Follow the persistent download guide to locate both the ZIP and the original extension folder, then reload from the popup and verify the running version.
+- No auto-replacement, extra software, or new extension permissions.
+
 ## 1.14.15 · Editable DOCX and RTF (QA)
 
 - Export the selected ChatGPT messages or the current edited draft as Word (DOCX) or RTF.

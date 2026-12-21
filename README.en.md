@@ -25,6 +25,8 @@
 
 Download `pagecraft-editor-<version>.zip` from the release assets, not GitHub’s Source code ZIP. In desktop Chrome, open `chrome://extensions`, enable Developer mode, and drag the ZIP from your file manager onto the page. Chrome extracts it for you. If the browser does not accept the drop, extract the ZIP and use **Load unpacked** on the folder containing `manifest.json` (in Edge, open `edge://extensions`). If you already have saved drafts, keep your old extension instance until you have backed them up. Enable **Allow access to file URLs** only if you want local HTML editing. Open the HTML file in the browser and select **Edit current HTML** from the toolbar popup. Start with the [public sample](examples/market-notes.html) if useful.
 
+**Free updates (1.14.20 and later):** Click the refresh icon in the toolbar popup to check for and download a new release. After the ZIP downloads, use **Show ZIP in folder** and **Find installed folder**; click the path under **Source** in the extension details. Extract the ZIP, replace the files in the original folder, then return to the popup and choose **Reload**. Do not uninstall or load a second copy to update.
+
 Desktop Chrome/Edge only. Script-generated content without a writable source mapping, protected page controls, and complex table structures are not rewritten. See the [privacy policy](PRIVACY.md) and [export formats](docs/export-formats.md).
 
 Maintained by [Rizet Ngan](https://github.com/rizetngan). Built on [letheli710’s MIT-licensed Chat & Intelligent UI Exporter](https://github.com/letheli710/chat-intelligent-ui-exporter). Not affiliated with OpenAI. [License](LICENSE) · [Third-party notices](extension/THIRD_PARTY_NOTICES.md)
