@@ -151,7 +151,7 @@ async function residentPage({stored={},url='https://chatgpt.com/c/chat',conversa
 test('on chatgpt.com the buttons are there, the sidebar opens from them, and nothing is read before it is needed',async()=>{
   const p=await residentPage(),{host,dock,w}=p,d=dock.shadowRoot;
   assert.ok(host.hidden,'the sidebar starts closed');assert.ok(!dock.hidden,'the buttons show');
-  assert.equal(d.getElementById('dSelect').textContent,'选择&导出');
+  assert.equal(d.getElementById('dSelect').textContent,'选择消息');
   assert.equal(d.getElementById('dExport'),null,'only one primary entry beside the input');
   assert.equal(d.querySelectorAll('[data-menu]').length,1,'selection presets and formats share one dropdown');
   assert.equal(d.querySelector('.vtag'),null);
@@ -171,8 +171,8 @@ test('on chatgpt.com the buttons are there, the sidebar opens from them, and not
   assert.match(s.querySelector('#list .smsg').textContent,/^我Question$|^我.*Question/);
   d.querySelector('[data-preset="answers"]').click();await new Promise(r=>setTimeout(r,20));
   assert.equal(s.getElementById('count').textContent,'已选 1 / 2');
-  assert.equal(s.getElementById('kind'),null,'the message picker has no export format selector');
-  assert.equal(s.getElementById('edit').textContent,'编辑');assert.equal(s.getElementById('export').getAttribute('aria-expanded'),'false');
+  assert.equal(s.getElementById('kind'),null,'the message picker has no separate format settings control');
+  assert.equal(s.getElementById('edit').textContent,'编辑');assert.equal(s.getElementById('chooseFormat').getAttribute('aria-expanded'),'false');
   assert.equal(s.getElementById('preview'),null);
   assert.equal(s.getElementById('gear2'),null);assert.ok(s.getElementById('gear'));
   assert.equal(s.getElementById('fname'),null);assert.ok(s.querySelector('.vpill'));
@@ -296,7 +296,7 @@ test('the toolbar panel and the settings tab are extension pages; the manifest k
 });
 test('a page opened with Obsidian already the kind shows the pill and 选择 still opens the sidebar',async()=>{
   const p=await residentPage({stored:{exportKind:'obsidian'}}),d=p.dock.shadowRoot,errors=[];p.w.addEventListener('error',e=>errors.push(e.message));
-  assert.equal(d.getElementById('dSelect').textContent,'选择&导出');assert.ok(!p.host.shadowRoot.getElementById('obsOpen').hidden);
+  assert.equal(d.getElementById('dSelect').textContent,'选择消息');assert.ok(!p.host.shadowRoot.getElementById('obsOpen').hidden);
   d.getElementById('dSelect').click();assert.ok(!p.host.hidden,'选择 opens the sidebar');
   const s=p.host.shadowRoot;for(let i=0;i<100&&!s.querySelectorAll('#list input').length;i++)await new Promise(r=>setTimeout(r,5));
   assert.equal(s.querySelectorAll('#list input').length,2,s.getElementById('status').textContent);assert.deepEqual(errors,[]);

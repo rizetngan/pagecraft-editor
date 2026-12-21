@@ -88,7 +88,7 @@ test('sidebar offers direct fixed and switchable HTML, Markdown, ZIP and PDF wit
   const raw={conversation_id:'direct-fixture',title:'Direct export',current_node:'m1',mapping:{m1:{parent:null,children:[],message:{id:'m1',author:{role:'assistant'},content:{content_type:'text',parts:['Direct export example']}}}}};
   const selection=(w)=>{const s=w.document.querySelector('[data-archive-owned]').shadowRoot;
     assert.deepEqual([...s.querySelectorAll('#exportFormats [data-format]')].map(n=>n.dataset.format),['html','html-theme','pdf','docx','rtf','md','zip','obsidian']);
-    assert.equal(s.getElementById('export').getAttribute('aria-expanded'),'false');
+    assert.equal(s.getElementById('chooseFormat').getAttribute('aria-expanded'),'false');
   };
   for(const [request,verify] of [
     [{mode:'md'},r=>assert.match(r.filename,/\.md$/)],

@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.14.15';
+  const version='1.14.16';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the
   // selection and export entry beside the input box opens the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -31,6 +31,14 @@
 .cx .menu,.cx #exportFormats,.cx .toast{border:1px solid var(--pc-rim);border-radius:12px;background:var(--surface);color:var(--text);box-shadow:var(--pc-shadow)}
 .cx .menu{padding:5px}.cx .mi{border-radius:7px;padding:7px 9px;white-space:normal}.cx .mi small{line-height:1.25}.cx .mlab,.cx .mfoot{padding-left:9px;padding-right:9px}
 .sbh .ht{flex-wrap:wrap}.sbh b,.bdg,.fchip,#status,#count,#edit,#export,.mlab,.mfoot,.toast{white-space:normal;overflow-wrap:anywhere}.vpill,.sbh .ib,.sbh .logo,.cx .mi .ic,.cx .mi .ok,.spl>button .ic{flex:none}
+#exportPill>.oopen{flex:none;padding:8px 10px}
+#exportPill>.oopen .ic{width:14px;height:14px}
+#exportPill>#export{overflow-wrap:normal}
+#exportFormats .format-hint,.cx .format-confirm{font-size:12px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
+#exportFormats .format-hint{padding:5px 9px}
+.cx .format-confirm{flex-basis:100%;padding-left:24px}
+.cx .format-confirm:empty{display:none}
+.cx .menu .choose-next{justify-content:center;background:var(--tint);font-weight:600}
 .sbrow{flex-wrap:wrap}#count{flex:1 1 110px;overflow:visible}#exportPill{min-width:0;max-width:100%}#exportFormats{min-width:min(154px,100%);max-height:calc(100dvh - 115px);overflow:auto;overscroll-behavior:contain}#exportFormats button{overflow-wrap:anywhere}
 .dock{max-width:calc(100vw - 16px)}.spl>button{white-space:normal;overflow-wrap:anywhere;line-height:1.35}.spl>button span,.cx .mi small{min-width:0}.cx .menu{width:min(280px,calc(100vw - 16px));min-width:0;overflow:auto;overscroll-behavior:contain}.cx .mi{flex-wrap:wrap;overflow-wrap:anywhere}.cx .mi small{flex:0 1 auto}
 
@@ -42,7 +50,7 @@
 <div class="view" id="listView"><div class="sbf"><button class="fchip" id="all">${esc(t('side.all'))}</button><button class="fchip" id="mine">${esc(t('side.mine'))}</button><button class="fchip" id="answers">${esc(t('side.answers'))}</button><button class="fchip" id="invert">${esc(t('side.invert'))}</button><button class="fchip" id="none">${esc(t('side.none'))}</button></div>
 <div id="list"></div>
 <div class="sbfoot"><div class="stx" id="stx"><div id="status" role="status" aria-live="polite"></div><button id="stop" disabled title="${esc(t('side.stopTip'))}">${icon('stop')}${esc(t('side.stop'))}</button></div><textarea id="output" hidden readonly aria-label="${esc(t('side.previewLabel'))}"></textarea>
-<div class="sbrow"><span id="count">${esc(t('side.count',0,0))}</span><button id="edit" type="button">${esc(t('side.edit'))}</button><span class="opill" id="exportPill"><button id="export" type="button" aria-expanded="false" aria-controls="exportFormats">${esc(t('side.export'))}<span aria-hidden="true">⌄</span></button></span><div id="exportFormats" hidden role="group" aria-label="${esc(t('side.export'))}">${['html','html-theme','pdf','docx','rtf','md','zip','obsidian'].map(k=>`<button type="button" data-format="${k}">${esc(t(k==='html-theme'?'kind.htmlTheme.side':'kind.'+k+'.side'))}</button>`).join('')}<button type="button" id="obsOpen" hidden>${esc(t('side.obsOpen'))}</button></div></div>
+<div class="sbrow"><span id="count">${esc(t('side.count',0,0))}</span><button id="edit" type="button">${esc(t('side.edit'))}</button><span class="opill two" id="exportPill"><button id="export" type="button">${esc(t('side.export'))}</button><button class="oopen" id="chooseFormat" type="button" aria-expanded="false" aria-controls="exportFormats" aria-label="${esc(t('side.once'))}" title="${esc(t('side.once'))}">${icon('chev')}</button></span><div id="exportFormats" hidden role="group" aria-label="${esc(t('side.once'))}"><div class="format-hint">${esc(t('side.once'))}</div>${['html','html-theme','pdf','docx','rtf','md','zip','obsidian'].map(k=>`<button type="button" data-format="${k}">${esc(t('side.exportFormat',t(k==='html-theme'?'kind.htmlTheme.side':'kind.'+k+'.side')))}</button>`).join('')}<button type="button" id="obsOpen" hidden>${esc(t('side.obsOpen'))}</button></div></div>
 ${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>'}<button class="lnk" id="useFolder" hidden>${esc(t('side.htmlBig'))}</button></div></div>
 <div class="view setview" id="setView" hidden></div></div>`;
   const $=id=>ui.getElementById(id),route=()=>location.origin+location.pathname,seconds=ms=>(ms/1000).toFixed(2);
@@ -59,7 +67,7 @@ ${resident?'':'<button id="preview" type="button" hidden tabindex="-1"></button>
   const lastMessage=()=>{const n=onScreen('[data-message-id],[data-chatgpt-search-message-ids]').filter(n=>!n.closest('[hidden],[aria-hidden="true"]')).at(-1);return n?.getAttribute('data-message-id')||n?.getAttribute('data-chatgpt-search-message-ids')?.trim().split(/\s+/).at(-1);};
   // The stop button is now a plain aria-label="Stop" in the composer; a turn being written is data-talvt-turn-state="in_progress" in every language.
   const streaming=()=>onScreen('[data-testid="stop-button"],button[aria-label="Stop streaming"],button[aria-label="Stop generating"],button[aria-label="停止生成"],form[data-chatgpt-composer] button[aria-label="Stop"],[data-talvt-turn-state="in_progress"]')[0];
-  function busy(value){busyFlag=value;for(const id of ['reload','all','mine','answers','invert','none','edit','export','raw','gear'])$(id).disabled=value;if($('preview'))$('preview').disabled=value;placeDock();if(!value&&host.hidden&&resident){const text=$('status').textContent;if(text&&text!==readSuccess)toast(text);}$('stop').disabled=!value;ui.querySelectorAll('#list input').forEach(n=>n.disabled=value);if(!value)relocalize();}
+  function busy(value){busyFlag=value;for(const id of ['reload','all','mine','answers','invert','none','edit','export','chooseFormat','raw','gear'])$(id).disabled=value;if($('preview'))$('preview').disabled=value;placeDock();if(!value&&host.hidden&&resident){const text=$('status').textContent;if(text&&text!==readSuccess)toast(text);}$('stop').disabled=!value;ui.querySelectorAll('#list input').forEach(n=>n.disabled=value);if(!value)relocalize();}
   function assertCurrent(){if(!state)throw Error(t('err.notRead'));if(state.url!==route())throw Error(t('err.switched'));if(streaming())throw Error(t('err.streaming'));const leaf=lastMessage();if(leaf&&state.leaf&&leaf!==state.leaf&&!state.messages.some(m=>m.id===leaf))throw Object.assign(Error(t('err.branchChanged')),{reread:true});controller?.signal.throwIfAborted();}
   function ids(){return [...ui.querySelectorAll('#list input:checked')].map(n=>n.dataset.messageId);}
   async function load(){controller?.abort();controller=new AbortController();const current=++generation,url=route(),leaf=lastMessage(),where=target();readRoute=url;state=null;obsidianState();readSuccess='';busy(true);$('list').replaceChildren();$('output').hidden=true;$('status').textContent=t('status.reading');const start=performance.now(),sandbox=startSandbox();try{
@@ -1114,11 +1122,14 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
   async function rawExport(){if(busyFlag)return;try{assertCurrent();const url=URL.createObjectURL(new Blob([JSON.stringify(state.raw,null,2)],{type:'application/json'}));try{await send({type:'archive:download',url,filename:filename('raw.json'),saveAs:cfg().saveAs});}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}$('status').textContent=t('status.rawDone');}catch(e){fail(e.message);}}
   const exportFile=(kind,draft=null)=>kind==='pdf'?runPdf(draft):kind==='obsidian'?runObsidian(draft):run(kind,null,draft);
   const exportAs=(kind,draft=null)=>draft?exportFile(kind,draft):openEditor();
-  async function prepareDraft(){
-    await ensureEditorSource();
+  async function prepareDraft(selection=null){
+    if(selection){
+      await settings.ready;
+      if(selection.source!==state)throw Error(t('err.switched'));
+    }else await ensureEditorSource();
     const original=state;
     assertCurrent();
-    const selected=new Set(ids());
+    const selected=new Set(selection?.ids??ids());
     if(!selected.size)throw Error(t('err.editorNoSelection'));
     const Editor=globalThis.ChatExportEditor;
     if(!Editor||!globalThis.ChatExportHtml)throw Error(t('err.editorModule'));
@@ -1172,20 +1183,35 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
   }
   // The non-resident bundle retains an internal preview hook; the sidebar exposes only the workbench.
   if($('preview'))$('preview').onclick=()=>run('preview');
-  const formats=$('exportFormats');
+  const formats=$('exportFormats'),formatToggle=$('chooseFormat');
+  const formatName=kind=>t('kind.'+kind+'.side');
   function showFormats(open,focus=false){
-    formats.hidden=!open;$('export').setAttribute('aria-expanded',String(open));
-    if(focus)(open?formats.firstElementChild:$('export')).focus();
+    formats.hidden=!open;formatToggle.setAttribute('aria-expanded',String(open));
+    if(focus)(open?formats.querySelector('[data-format]'):formatToggle).focus({preventScroll:true});
+    if(open){
+      const top=formats.parentElement.getBoundingClientRect().top,scale=formats.currentCSSZoom||1;
+      if(top>12)formats.style.maxHeight=Math.max(32,(top-12)/scale)+'px';
+    }
+  }
+  let directExporting=false;
+  async function directExport(kind){
+    if(busyFlag||directExporting)return;
+    const selection={source:state,ids:ids()};
+    if(!selection.ids.length){if(state)fail(t('err.editorNoSelection'));return;}
+    directExporting=true;
+    try{const draft=await prepareDraft(selection);await exportFile(kind,draft);}catch(error){fail(error?.message||String(error));}
+    finally{directExporting=false;}
   }
   $('edit').onclick=()=>{showFormats(false);return openEditor();};
-  $('export').onclick=e=>{if(!formats.hidden){showFormats(false,true);return;}if(!ids().length){if(state)fail(t('err.editorNoSelection'));return;}showFormats(true,true);};
-  $('export').onkeydown=e=>{if(e.key==='ArrowDown'&&ids().length){e.preventDefault();showFormats(true,true);}};
+  $('export').onclick=()=>{showFormats(false);return directExport(cfg().exportKind);};
+  formatToggle.onclick=()=>{if(!formats.hidden){showFormats(false,true);return;}if(!ids().length){if(state)fail(t('err.editorNoSelection'));return;}showFormats(true,true);};
+  for(const button of [$('export'),formatToggle])button.onkeydown=e=>{if(e.key==='ArrowDown'&&ids().length){e.preventDefault();showFormats(true,true);}};
   $('sb').addEventListener('keydown',e=>{if(e.key==='Escape'&&!formats.hidden){e.preventDefault();e.stopPropagation();showFormats(false,true);}});
-  document.addEventListener('pointerdown',e=>{if(!formats.hidden&&!e.composedPath().includes(formats)&&!e.composedPath().includes($('export')))showFormats(false);},true);
-  formats.onclick=async e=>{
+  document.addEventListener('pointerdown',e=>{if(!formats.hidden&&!e.composedPath().includes(formats)&&!e.composedPath().includes(formatToggle))showFormats(false);},true);
+  formats.onclick=e=>{
     const choice=e.target.closest('[data-format]');if(!choice||busyFlag)return;
     showFormats(false,true);
-    try{const draft=await prepareDraft();await exportFile(choice.dataset.format,draft);}catch(error){fail(error?.message||String(error));}
+    return directExport(choice.dataset.format);
   };
   // Filters: all, my questions, the answers, invert, none.
   const boxes=()=>[...ui.querySelectorAll('#list input')],chips=['all','mine','answers','invert','none'];
@@ -1253,17 +1279,36 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
   // Injected by hand (tests, the live bundle) the buttons stay hidden and need no styles.
   dui.innerHTML=`<style>${resident?UI.css+UI.pageCss+pageChromeCss:''}:host([hidden]){display:none!important}</style><div class="cx" id="droot" lang="${I18n.tag}"><div class="dock" id="dock">
 <div class="spl pri"><button class="main" id="dSelect" title="${esc(t('dock.selectTip'))}">${icon('list')}<span>${esc(t('dock.select'))}</span></button><button class="arr" data-menu="mSelect" title="${esc(t('dock.quick'))}" aria-haspopup="menu" aria-expanded="false">${icon('chev')}</button>
-<div class="menu" id="mSelect" role="menu" hidden><div class="mlab">${esc(t('dock.quick'))}</div>${['all','mine','answers','none'].map(v=>`<button class="mi" role="menuitem" data-preset="${v}">${esc(t(`dock.preset.${v}`))}</button>`).join('')}<div class="msep"></div><div class="mlab">${esc(t('dock.kindsHint'))}</div>${kindMenu.map(([v,ic,sub])=>`<button class="mi" role="menuitemradio" data-kind="${v}">${icon(ic)}${esc(t(`kind.${v}.menu`))}<small data-sub="${v}">${sub?esc(t(sub)):''}</small><span class="ok">${icon('check')}</span></button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="settings">${icon('gear')}${esc(t('dock.settings'))}</button><div class="mfoot">PageCraft Editor v${version}</div></div></div>
+<div class="menu" id="mSelect" role="menu" hidden><div class="mlab">${esc(t('dock.quick'))}</div>${['all','mine','answers','none'].map(v=>`<button class="mi" role="menuitem" data-preset="${v}">${esc(t(`dock.preset.${v}`))}</button>`).join('')}<div class="msep"></div><div class="mlab">${esc(t('dock.kindsHint'))}</div>${kindMenu.map(([v,ic,sub])=>`<button class="mi" role="menuitemradio" data-kind="${v}">${icon(ic)}${esc(t(`kind.${v}.menu`))}<small data-sub="${v}">${sub?esc(t(sub)):''}</small><span class="ok">${icon('check')}</span><span class="format-confirm" role="status"></span></button>`).join('')}<div class="msep"></div><button class="mi" role="menuitem" data-open="settings">${icon('gear')}${esc(t('dock.settings'))}</button><button class="mi choose-next" role="menuitem" data-open="list">${esc(t('dock.chooseNext'))}</button><div class="mfoot">PageCraft Editor v${version}</div></div></div>
 </div><div class="toast" id="toast" role="status"></div></div>`;
-  const closeMenus=()=>{for(const m of dui.querySelectorAll('.menu'))m.hidden=true;for(const b of dui.querySelectorAll('[data-menu]'))b.setAttribute('aria-expanded','false');};
-  dui.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-    if(t.dataset.menu){const m=D(t.dataset.menu),open=m.hidden;closeMenus();m.hidden=!open;t.setAttribute('aria-expanded',String(open));if(open){positionDockMenu();m.querySelector('button')?.focus({preventScroll:true});}return;}
+  const closeMenus=()=>{for(const m of dui.querySelectorAll('.menu'))m.hidden=true;for(const b of dui.querySelectorAll('[data-menu]'))b.setAttribute('aria-expanded','false');for(const n of dui.querySelectorAll('.format-confirm'))n.textContent='';};
+  let defaultRequest=0;
+  dui.addEventListener('click',async e=>{const button=e.target.closest('button');if(!button)return;
+    if(button.dataset.menu){const m=D(button.dataset.menu),open=m.hidden;closeMenus();m.hidden=!open;button.setAttribute('aria-expanded',String(open));if(open){positionDockMenu();m.querySelector('button')?.focus({preventScroll:true});}return;}
+    if(button.dataset.kind){
+      const kind=button.dataset.kind,request=++defaultRequest;
+      try{await settings.set({exportKind:kind});}catch(error){if(request===defaultRequest)fail(error?.message||String(error));return;}
+      if(request!==defaultRequest||D('mSelect').hidden||cfg().exportKind!==kind)return;
+      for(const n of dui.querySelectorAll('.format-confirm'))n.textContent='';
+      const label=button.querySelector('.format-confirm');label.textContent=t('dock.defaultSaved',formatName(kind));
+      positionDockMenu();
+      const menu=D('mSelect'),rect=label.getBoundingClientRect(),bounds=menu.getBoundingClientRect();
+      if(rect.bottom>bounds.bottom)menu.scrollTop+=(rect.bottom-bounds.bottom+6)/(menu.currentCSSZoom||1);
+      return;
+    }
     closeMenus();
-    if(t.id==='dSelect')return host.hidden?openSidebar():closeSidebar();
-    if(t.dataset.kind)return settings.set({exportKind:t.dataset.kind});
-    if(t.dataset.preset)return preset(t.dataset.preset);
-    if(t.dataset.open)return openSidebar(t.dataset.open);});
-  dui.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus();});
+    if(button.id==='dSelect')return host.hidden?openSidebar():closeSidebar();
+    if(button.dataset.preset)return preset(button.dataset.preset);
+    if(button.dataset.open){openSidebar(button.dataset.open);if(button.dataset.open==='list')$('all').focus({preventScroll:true});}
+  });
+  dui.addEventListener('keydown',e=>{
+    const menu=D('mSelect'),toggle=dui.querySelector('[data-menu="mSelect"]');
+    if(menu.hidden)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeMenus();toggle.focus({preventScroll:true});return;}
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key)||!menu.contains(e.target))return;
+    const items=[...menu.querySelectorAll('button')],i=items.indexOf(e.target);
+    e.preventDefault();items[e.key==='Home'?0:e.key==='End'?items.length-1:(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus();
+  });
   document.addEventListener('click',e=>{if(!e.composedPath().includes(dockHost))closeMenus();},true);
   let toastTimer;
   function toast(text,keep=false){const t=D('toast'),s=$('status');if(text&&text===s.textContent&&s.querySelector('.chip'))t.replaceChildren(...[...s.childNodes].map(n=>n.cloneNode(true)));else t.textContent=text;t.classList.add('show');positionToast();notice.place();clearTimeout(toastTimer);if(!keep)toastTimer=setTimeout(()=>{t.classList.remove('show');notice.place();},3500);}
@@ -1291,7 +1336,8 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
     const empty=entry?!String(entry.value??entry.textContent??'').trim():!form?.querySelector('#composer-submit-button,[data-testid="send-button"]');
     return {left,right,top,bottom,empty};
   }
-  function placeDock(){const v=cfg(),dock=D('dock');dockHost.hidden=!resident||!v.dockShow||!!editorInstance;dock.classList.toggle('busy',busyFlag);if(dockHost.hidden)return;
+  function placeDock(){const v=cfg(),dock=D('dock'),sidebar=$('sb');
+    const sidebarScale=sidebar.currentCSSZoom||1;sidebar.style.maxWidth=innerWidth/sidebarScale+'px';dockHost.hidden=!resident||!v.dockShow||!!editorInstance;dock.classList.toggle('busy',busyFlag);if(dockHost.hidden)return;
     const W=innerWidth,H=innerHeight,side=host.hidden?0:Math.min(372,W),s=dock.style;const box=composerBounds();
     s.left=s.right='';dock.classList.remove('narrow','compact');
     // Where they would cover the input box (its send and voice buttons): smaller, without the format, just above it.
@@ -1311,19 +1357,22 @@ button:focus-visible{outline:2px solid var(--notice-primary);outline-offset:2px}
     positionDockMenu();positionToast();notice.place();}
   function positionDockMenu(){
     const menu=dui.querySelector('.menu:not([hidden])');if(!menu)return;
+    const scale=menu.currentCSSZoom||1;
+    menu.style.maxWidth=(innerWidth-16)/scale+'px';
     const anchor=D('dock').getBoundingClientRect(),above=anchor.top-14,below=innerHeight-anchor.bottom-14;
-    const openBelow=above<Math.min(menu.scrollHeight+2,below);
-    Object.assign(menu.style,{top:openBelow?'calc(100% + 6px)':'auto',bottom:openBelow?'auto':'calc(100% + 6px)',maxHeight:Math.max(32,openBelow?below:above)+'px',transform:''});
+    const openBelow=above<Math.min((menu.scrollHeight+2)*scale,below);
+    Object.assign(menu.style,{top:openBelow?'calc(100% + 6px)':'auto',bottom:openBelow?'auto':'calc(100% + 6px)',maxHeight:Math.max(32,(openBelow?below:above)/scale)+'px',transform:''});
     const rect=menu.getBoundingClientRect(),left=Math.min(Math.max(rect.left,8),innerWidth-8-rect.width);
-    menu.style.transform='translateX('+(left-rect.left)+'px)';
+    menu.style.transform='translateX('+((left-rect.left)/scale)+'px)';
   }
   function positionToast(){const r=D('dock').getBoundingClientRect(),t=D('toast');t.style.right=`${Math.max(8,innerWidth-r.right)}px`;t.style.bottom=`${Math.max(8,innerHeight-r.top+8)}px`;}
   function theme(){const h=document.documentElement,dark=h.classList.contains('dark')||!h.classList.contains('light')&&!!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;$('sb').classList.toggle('dark',dark);D('droot').classList.toggle('dark',dark);}
   const extOf=kind=>({md:'md',zip:'zip',html:cfg().htmlForm==='single'?'html':'html.zip',pdf:'pdf',docx:'docx',rtf:'rtf',obsidian:'md'})[kind];
   function syncSettings(){const v=cfg(),k=v.exportKind;
+    $('export').textContent=t('side.exportFormat',formatName(k));
     const obs=k==='obsidian';
     $('obsOpen').hidden=!obs;obsidianState();
-    for(const b of dui.querySelectorAll('[data-kind]')){const active=b.dataset.kind===k;b.classList.toggle('on',active);b.setAttribute('aria-checked',String(active));}
+    for(const b of dui.querySelectorAll('[data-kind]')){const active=b.dataset.kind===k;b.classList.toggle('on',active);b.setAttribute('aria-checked',String(active));if(!active)b.querySelector('.format-confirm').textContent='';}
     dui.querySelector('[data-sub="html"]').textContent=v.htmlForm==='single'?t('dock.html.singleSub'):t('dock.html.zipSub');
     for(const r of ui.querySelectorAll('#list .role'))r.textContent=Settings.role(v,r.classList.contains('a')?'assistant':'user');
     fileLine();placeDock();}
