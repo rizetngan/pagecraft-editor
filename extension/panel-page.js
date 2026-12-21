@@ -26,6 +26,23 @@
   const bold=s=>`<b>${esc(s)}</b>`;
   if(stale)warnWith(t('panel.staleWarn',bold(loaded),bold(S.version)),t('panel.reloadExtension'),()=>chrome.runtime.reload());
   UI.attachTips(document,body);
+  if(popup&&!stale&&globalThis.PageCraftReleaseCheck){
+    void PageCraftReleaseCheck.check(loaded,{storage:chrome.storage.local}).then(release=>{
+      if(!release)return;
+      const badge=$('ver'),button=document.createElement('button');
+      button.id='ver';button.type='button';button.className='xver xupdate';
+      button.textContent=t('panel.updateAvailable','v'+release.version);
+      button.title=t('panel.updateTip','v'+loaded);
+      button.onclick=async()=>{
+        button.disabled=true;
+        try{await chrome.downloads.download({url:release.url,saveAs:false});say(t('panel.updateDownload'));}
+        catch{say(t('panel.updateDownloadError'),true);}
+        finally{button.disabled=false;}
+      };
+      if(document.activeElement===badge){badge.replaceWith(button);button.focus({preventScroll:true});}
+      else badge.replaceWith(button);
+    }).catch(()=>{});
+  }
 
   // The tab the panel was opened over, and its content script (added now if the tab predates the extension).
   let tab=null,summary=null;
@@ -156,6 +173,10 @@ body[data-page=popup].cx .xrow:is([data-row=exportKind],[data-row=language])>sel
 body[data-page=popup]{width:360px;max-width:100%}
 .xhd{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}
 .xhd b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px;font-weight:600}
+.cx .xhd .xupdate{flex:none;max-width:56%;border:1px solid var(--line);background:color-mix(in srgb,var(--pri) 12%,var(--surface));color:var(--text);font-size:12px;font-weight:600;font-family:inherit;line-height:1.35;white-space:normal;overflow-wrap:anywhere;text-align:center;cursor:pointer}
+.cx .xhd .xupdate:hover{border-color:var(--pri)}
+.cx .xhd .xupdate:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.cx .xhd .xupdate:disabled{cursor:wait}
 .xhero{margin:0 12px;padding:14px 14px 12px;border-radius:16px;background:var(--bg)}
 .xk{font-size:11.5px;color:var(--muted);font-weight:500}
 .xt{font-size:16px;font-weight:600;margin-top:2px;line-height:1.35;overflow-wrap:anywhere}

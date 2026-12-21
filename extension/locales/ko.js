@@ -174,6 +174,10 @@
   'tip.language': '패널, 사이드바, 그리고 내보낸 파일의 고정 문구("출처", 역할 이름 등)의 언어입니다. 자동은 브라우저 언어를 따르며, 목록에 없는 언어는 영어로 표시합니다.',
 
   'panel.settingsTitle': 'PageCraft Editor 설정',
+  'panel.updateAvailable': '{0}(으)로 업데이트',
+  'panel.updateTip': '공식 ZIP 다운로드. 현재 버전: {0}.',
+  'panel.updateDownload': 'ZIP 다운로드를 시작했습니다. 기존 확장 프로그램 폴더의 파일을 교체한 후 확장 프로그램을 새로고침하세요.',
+  'panel.updateDownloadError': 'ZIP을 다운로드하지 못했습니다. 다시 시도하세요.',
   'panel.staleTip': '확장 프로그램 백그라운드는 아직 {0}, 패널은 {1}입니다. chrome://extensions에서 확장 프로그램을 다시 불러오세요.',
   'panel.staleWarn': '백그라운드는 아직 {0}, 패널은 {1}입니다.',
   'panel.reloadExtension': '다시 불러오기',

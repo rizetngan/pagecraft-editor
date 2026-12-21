@@ -1,6 +1,6 @@
 # Privacy Policy
 
-PageCraft Editor · Last updated: 2026-12-05
+PageCraft Editor · Last updated: 2026-12-21
 
 [中文版见下方](#隐私政策)
 
@@ -15,6 +15,10 @@ On chatgpt.com and chat.openai.com tabs, to show its export panel and to export,
 - **The conversation open in that tab**: its messages, attachments, images, generated files and interface-card data, fetched from ChatGPT's own website, in the same way the ChatGPT page loads them.
 - **A temporary sign-in token from that ChatGPT page**: used only to send those requests to ChatGPT. It stays in memory for the duration of the request; it is never saved, exported, or sent anywhere else.
 - **Pictures from search results on images.openai.com**: downloaded without cookies, so they can be put into the export.
+
+## Update checks
+
+When you open the toolbar popup, PageCraft occasionally requests public release metadata from GitHub without sending cookies, the current tab address, conversation contents, or settings. That result is cached on your device. Only clicking the update button starts a normal browser download of the official ZIP.
 
 ## Local HTML editing
 
@@ -67,7 +71,7 @@ The extension is not affiliated with OpenAI.
 
 # 隐私政策
 
-PageCraft Editor · 最后更新：2026-12-05
+PageCraft Editor · 最后更新：2026-12-21
 
 ## 概要
 
@@ -80,6 +84,10 @@ PageCraft Editor · 最后更新：2026-12-05
 - **该标签页里打开的对话**：消息、附件、图片、生成的文件和界面卡片数据，从 ChatGPT 自己的网站读取，方式和 ChatGPT 页面加载它们一样。
 - **该 ChatGPT 页面的临时登录凭据**：只用来向 ChatGPT 发送上述请求，只在请求期间留在内存里，不会被保存、导出或发往别处。
 - **images.openai.com 上的搜索结果图片**：下载时不带 cookie，用来放进导出文件。
+
+## 检查更新
+
+打开工具栏弹窗时，PageCraft 会间隔查询 GitHub 的公开发布信息，并在本机缓存结果。查询不发送 Cookie、当前标签页地址、对话内容或设置。只有点击更新按钮才会通过浏览器下载正式 ZIP。
 
 ## 本地 HTML 编辑
 

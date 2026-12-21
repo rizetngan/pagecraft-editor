@@ -174,6 +174,10 @@
   'tip.language': 'パネル、サイドバー、エクスポートファイル内の固定の文言（「出典」やロール名など）の言語です。自動ではブラウザの言語を使い、一覧にない言語では英語を表示します。',
 
   'panel.settingsTitle': 'PageCraft Editor の設定',
+  'panel.updateAvailable': '{0} に更新',
+  'panel.updateTip': '公式 ZIP をダウンロードします。現在: {0}。',
+  'panel.updateDownload': 'ZIP のダウンロードを開始しました。同じ拡張機能フォルダ内のファイルを置き換え、拡張機能を再読み込みしてください。',
+  'panel.updateDownloadError': 'ZIP をダウンロードできませんでした。もう一度お試しください。',
   'panel.staleTip': '拡張機能のバックグラウンドはまだ {0}、パネルは {1} です。chrome://extensions で拡張機能を再読み込みしてください。',
   'panel.staleWarn': 'バックグラウンドはまだ {0}、パネルは {1} です。',
   'panel.reloadExtension': '再読み込み',

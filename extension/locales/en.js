@@ -178,6 +178,10 @@
 
   // Toolbar panel and settings tab
   'panel.settingsTitle': 'PageCraft Editor settings',
+  'panel.updateAvailable': 'Update to {0}',
+  'panel.updateTip': 'Download the official ZIP. Installed: {0}.',
+  'panel.updateDownload': 'ZIP download started. To keep your settings, replace the files in the same extension folder, then reload the extension.',
+  'panel.updateDownloadError': 'Could not start the ZIP download. Please try again.',
   'panel.staleTip': 'The extension\'s background is still {0} and the panel is {1}: reload the extension in chrome://extensions.',
   'panel.staleWarn': 'The background is still {0}; the panel is {1}.',
   'panel.reloadExtension': 'Reload',

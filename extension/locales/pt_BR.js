@@ -174,6 +174,10 @@
   'tip.language': 'O idioma dos painéis, da barra lateral e das palavras fixas nos arquivos exportados (como "Fonte" e os nomes dos papéis). Automático usa o idioma do navegador; um idioma que não está na lista aparece em inglês.',
 
   'panel.settingsTitle': 'Configurações do PageCraft Editor',
+  'panel.updateAvailable': 'Atualizar para {0}',
+  'panel.updateTip': 'Baixar o ZIP oficial. Versão instalada: {0}.',
+  'panel.updateDownload': 'O download do ZIP começou. Substitua os arquivos na mesma pasta e recarregue a extensão.',
+  'panel.updateDownloadError': 'Não foi possível baixar o ZIP. Tente novamente.',
   'panel.staleTip': 'O segundo plano da extensão ainda está na {0} e o painel é {1}: recarregue a extensão em chrome://extensions.',
   'panel.staleWarn': 'O segundo plano ainda está na {0}; o painel é {1}.',
   'panel.reloadExtension': 'Recarregar',

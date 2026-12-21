@@ -174,6 +174,10 @@
   'tip.language': '面板、側邊欄，以及匯出檔案裡固定文字（如「來源」、角色名稱）的語言。跟隨瀏覽器時用瀏覽器的語言；不在清單裡的語言顯示英文。',
 
   'panel.settingsTitle': 'PageCraft Editor 設定',
+  'panel.updateAvailable': '更新至 {0}',
+  'panel.updateTip': '下載正式安裝包。目前版本：{0}。',
+  'panel.updateDownload': '已開始下載 ZIP。解壓並取代原擴充功能資料夾的檔案，再到擴充功能管理頁重新載入，可保留原設定。',
+  'panel.updateDownloadError': '無法開始下載 ZIP，請重試。',
   'panel.staleTip': '擴充功能背景仍是 {0}，面板是 {1}：請在 chrome://extensions 重新載入擴充功能。',
   'panel.staleWarn': '背景還是 {0}，面板是 {1}。',
   'panel.reloadExtension': '重新載入',

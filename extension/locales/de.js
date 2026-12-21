@@ -174,6 +174,10 @@
   'tip.language': 'Die Sprache der Bereiche, der Seitenleiste und der festen Wörter in exportierten Dateien (etwa „Quelle“ und die Rollennamen). Automatisch nutzt die Sprache des Browsers; eine Sprache, die nicht in der Liste steht, wird auf Englisch angezeigt.',
 
   'panel.settingsTitle': 'PageCraft Editor – Einstellungen',
+  'panel.updateAvailable': 'Auf {0} aktualisieren',
+  'panel.updateTip': 'Offizielle ZIP-Datei herunterladen. Installiert: {0}.',
+  'panel.updateDownload': 'ZIP-Download gestartet. Ersetze die Dateien im selben Ordner und lade die Erweiterung neu.',
+  'panel.updateDownloadError': 'Der ZIP-Download konnte nicht gestartet werden. Versuche es erneut.',
   'panel.staleTip': 'Der Hintergrund der Erweiterung ist noch {0}, der Bereich ist {1}: Lade die Erweiterung unter chrome://extensions neu.',
   'panel.staleWarn': 'Der Hintergrund ist noch {0}; der Bereich ist {1}.',
   'panel.reloadExtension': 'Neu laden',

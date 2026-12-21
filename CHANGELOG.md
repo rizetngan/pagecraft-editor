@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.14 · Toolbar update badge (QA)
+
+- Keep the installed version in the popup header until a newer stable GitHub release has an official ZIP.
+- Clicking the badge downloads that ZIP; install by replacing files in the same folder and reloading.
+- No new permissions or changes to chat, drafts, editing, or export.
+
 ## 1.14.13 · Native Chinese interface fonts (QA)
 
 - Prefer the operating system’s Chinese font for PageCraft’s own controls, with locale-aware fallbacks.
