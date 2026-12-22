@@ -10,8 +10,6 @@
   const requestAttr = 'data-pagecraft-outline-request';
   const pinAttr = 'data-pagecraft-outline-pinned';
   const pinOwner = 'conversation-outline-pin';
-  const historyBudgetMs = 82000;
-  const maxHistorySteps = 24;
   const excluded = '[hidden],[inert],[aria-hidden="true"],[data-archive-owned]';
   const text = value => String(value ?? '').replace(/\s+/g, ' ').trim();
   const path = () => location.pathname;
@@ -51,12 +49,25 @@
       node.matches(bodySelector) && scoped(node) && visible(node) &&
       (text(node.innerText) || node.querySelector('img,svg,canvas,video,audio,table,[data-testid*="artifact"]')));
     const candidates = bodies.filter(node => !bodies.some(child => node !== child && node.contains(child)));
+    // ChatGPT's upload-only questions can have a unique search-unit ID
+    // with no text bubble at all. Its explicit user-unit marker and real
+    // visible media are independent evidence of the original message.
+    // A toolbar icon, empty placeholder, or another message's media is not.
+    const isUserUnit = node => [node.getAttribute('data-chatgpt-search-unit-key'),
+      node.getAttribute('data-content-search-unit-key')].some(key=>key?.endsWith(':user'));
+    if (!candidates.length && isUserUnit(el) &&
+        [...el.querySelectorAll('img,video,audio')].some(media=>visible(media)&&scoped(media)&&
+          !media.closest('[data-markdown-copy=exclude],[role=toolbar]')&&
+          (media.tagName!=='IMG'||media.getAttribute('aria-hidden')!=='true')&&
+          media.getBoundingClientRect().width>8&&media.getBoundingClientRect().height>8)) {
+      candidates.push(el);
+    }
     const roles = new Set();
     const addRole = node => {
       const explicit = normalizeRole(node.getAttribute('data-message-author-role')) ||
         normalizeRole(node.getAttribute('data-turn'));
       if (explicit) roles.add(explicit);
-      if (node.matches(userBody)) roles.add('user');
+      if (node.matches(userBody) || isUserUnit(node)) roles.add('user');
       if (node.matches(assistantBody)) roles.add('assistant');
     };
     for (const body of candidates) {
@@ -119,10 +130,19 @@
     return document.scrollingElement;
   }
   const viewportTop = box => box === document.scrollingElement ? 0 : box.getBoundingClientRect().top + box.clientTop;
-  const absoluteTop = (el, box) => box.scrollTop + el.getBoundingClientRect().top - viewportTop(box);
-  const limit = (box, y) => Math.max(0, Math.min(box.scrollHeight - box.clientHeight, Math.round(y)));
+  // Normalize the host's scroll coordinate to distance from the visual top.
+  // In a column-reverse scroll root the native bottom is 0, and historical
+  // messages are reached with negative scrollTop. Never apply that conversion
+  // to PageCraft's own outline or summary scrollers.
+  const extent = box => Math.max(0, box.scrollHeight - box.clientHeight);
+  const reverseRoot = box => box !== document.scrollingElement &&
+    getComputedStyle(box).flexDirection === 'column-reverse';
+  const position = box => (reverseRoot(box) ? extent(box) : 0) + box.scrollTop;
+  const absoluteTop = (el, box) => position(box) + el.getBoundingClientRect().top - viewportTop(box);
+  const limit = (box, y) => Math.max(0, Math.min(extent(box), Math.round(y)));
   function teleport(box, y) {
-    box.scrollTo({top:limit(box,y),left:box.scrollLeft,behavior:'instant'});
+    const top = limit(box,y) - (reverseRoot(box) ? extent(box) : 0);
+    box.scrollTo({top,left:box.scrollLeft,behavior:'instant'});
   }
   const paddingTop = box => Number.parseFloat(getComputedStyle(box).scrollPaddingTop) || 0;
   function center(el, box) {
@@ -141,92 +161,6 @@
   function owns(box, node) {
     return box === document.scrollingElement ? document.body.contains(node) : box.contains(node);
   }
-  function placeholder(id, box) {
-    const key = CSS.escape(id);
-    const slots = [...document.querySelectorAll(
-      `[data-virtualized-turn][data-turn-key="${key}"],[data-virtualized-turn][data-chatgpt-search-message-ids~="${key}"]`
-    )].filter(el => {
-      const ids = new Set(messageIds(el));
-      return visible(el) && owns(box,el) && (ids.size ? ids.size===1 && ids.has(id) : el.getAttribute('data-turn-key')===id);
-    });
-    return slots.length===1 ? slots[0] : null;
-  }
-  // Some ChatGPT layouts keep a hidden, ordered mirror of a virtual
-  // section while mounting only a contiguous group beside it. A mirror
-  // supplies exact turn ordering, never a height or a message body.
-  function adjacentBoundary(id) {
-    const mirrorSelector = '[data-virtualized-turns-above],[data-virtualized-turns-below]';
-    const collect = slot => {
-      const ids = new Set();
-      for (const el of [slot,...slot.querySelectorAll(selector+', [data-turn-key], [data-content-search-turn-key]')]) {
-        if (el.closest('[data-virtualized-turn]') !== slot) continue;
-        for (const value of [...messageIds(el),el.getAttribute('data-turn-key'),el.getAttribute('data-content-search-turn-key')])
-          if (value) ids.add(value);
-      }
-      return ids;
-    };
-    const slots = [...document.querySelectorAll('[data-virtualized-turn]')].filter(e=>!e.closest('[data-archive-owned]'));
-    const ordinal = new Map(rows().map((r,i)=>[r.id,i]));
-    const order = id => ordinal.get(id);
-    const wanted = order(id);
-    if (wanted === undefined) return null;
-    const known = new Map(slots.map(e=>[e,collect(e)]));
-    const verified = el => [...known.get(el)].filter(k=>ordinal.has(k));
-    const hits = [];
-    for (const hidden of slots) {
-      const group = hidden.closest(mirrorSelector);
-      if (!group || hidden.getClientRects().length || !known.get(hidden).has(id)) continue;
-      const hiddenOrders = verified(hidden).map(order);
-      if (!hiddenOrders.length) continue;
-      for (const [dir,sibling] of [[1,hidden.previousElementSibling],[-1,hidden.nextElementSibling]]) {
-        if (!known.has(sibling) || sibling.getClientRects().length || sibling.closest(mirrorSelector)!==group) continue;
-        const neighbor = verified(sibling);
-        if (!neighbor.length) continue;
-        const edge = dir===1 ? Math.min(...hiddenOrders) : Math.max(...hiddenOrders);
-        if (!neighbor.some(k=>order(k)===edge-dir)) continue;
-        const anchors = slots.filter(el=>visible(el)&&el.getBoundingClientRect().height>1&&
-          neighbor.every(k=>known.get(el).has(k))&&!known.get(el).has(id));
-        if (anchors.length !== 1) continue;
-        const anchor = anchors[0], box = scroller(anchor);
-        if (!box?.isConnected || !owns(box,anchor)) continue;
-        const rect = anchor.getBoundingClientRect();
-        const lead = dir===1 ? rect.bottom-120 : rect.top-box.clientHeight+120;
-        const aim = limit(box,box.scrollTop+lead-viewportTop(box));
-        if (Math.abs(aim-box.scrollTop)<=2) continue;
-        hits.push({box,aim});
-      }
-    }
-    if (hits.length) return hits.length===1 ? hits[0] : null;
-    // Opened from the normal history view, there may be no hidden mirror.
-    // Only use an immediately neighboring indexed message at the exposed
-    // edge of a real, mounted window. Never estimate the length of a turn.
-    for (const slot of slots) {
-      const group=slot.closest(mirrorSelector) || slot.closest('[data-chatgpt-conversation-selection-target][data-thread-find-target]');
-      if (!group || !visible(slot) || slot.getBoundingClientRect().height<=1) continue;
-      const o = verified(slot).map(order);
-      if (!o.length || known.get(slot).has(id)) continue;
-      const direction = Math.max(...o)+1===wanted ? 1 : Math.min(...o)-1===wanted ? -1 : 0;
-      if (!direction) continue;
-      const boundaryId = verified(slot).find(k=>order(k)===wanted-direction);
-      if (slots.filter(e=>visible(e)&&known.get(e).has(boundaryId)).length!==1) continue;
-      const sibling = direction===1 ? slot.nextElementSibling : slot.previousElementSibling;
-      const box = scroller(slot);
-      if (!box?.isConnected || !owns(box,slot)) continue;
-      const rect = slot.getBoundingClientRect();
-      if (sibling) {
-        // Large virtual gaps can be bracketed by mounted DOM siblings. Use
-        // the measured near edge only for the exact next indexed message.
-        if (!known.has(sibling)||!visible(sibling)||scroller(sibling)!==box) continue;
-        const r=sibling.getBoundingClientRect(), o=verified(sibling).map(order);
-        const gap=direction===1?r.top-rect.bottom:rect.top-r.bottom;
-        if (gap<128||!o.length||!o.every(i=>direction===1?i>wanted:i<wanted)) continue;
-      } else if (!slot.closest(mirrorSelector)) continue;
-      const edge = direction===1 ? rect.bottom-120 : rect.top-box.clientHeight+120;
-      const aim = limit(box,box.scrollTop+edge-viewportTop(box));
-      if (Math.abs(aim-box.scrollTop)>2) hits.push({box,aim});
-    }
-    return hits.length===1 ? hits[0] : null;
-  }
   const I18n = globalThis.ChatExportI18n;
   if (!I18n) return;
   const t = I18n.t;
@@ -243,6 +177,9 @@
   const refresh = () => t('side.outline.refresh');
   const finding = () => t('side.outline.finding');
   const failed = () => t('side.outline.failed');
+  const protectedNotice = () => t('side.outline.protected');
+  const openedNotice = () => t('side.outline.openedTab');
+  const shareNotice = () => t('side.outline.shareUnsupported');
   const found = () => t('side.outline.found');
   const message = () => t('side.outline.message');
   const previewLabel = () => t('side.outline.preview');
@@ -323,7 +260,7 @@
     #empty,#status:not(:empty){margin:0;padding:8px 12px;color:var(--muted);font-size:12px}
     #progress{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line)}
     #status:not(:empty){flex:1 1 12em;min-width:0;overflow-wrap:anywhere}
-    #stop,#see-preview{margin-right:9px;padding:4px 7px;border-radius:7px;background:var(--soft);color:var(--accent);white-space:normal;overflow-wrap:anywhere;max-width:calc(100% - 20px)}
+    #stop,#see-preview,#open-protected{margin-right:9px;padding:4px 7px;border-radius:7px;background:var(--soft);color:var(--accent);white-space:normal;overflow-wrap:anywhere;max-width:calc(100% - 20px)}
     #excerpt{margin:0;padding:8px 12px;overflow:auto;overscroll-behavior:contain;max-height:34vh;border-top:1px solid var(--line)}
     #excerpt p{margin:0 0 5px;color:var(--muted);font-size:11px}
     #excerpt pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -339,7 +276,7 @@
     <button type="button" class="icon" id="close"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
     <div class="searchbox"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg><input id="search" type="search" autocomplete="off" spellcheck="false"></div><div id="filters" role="group"></div>
     <p id="empty" hidden></p><div id="list-shell"><div id="rows"></div><div id="rail" aria-hidden="true" hidden><div id="thumb"></div></div></div>
-    <div id="more" hidden><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg><span></span></div><div id="progress" hidden><div id="status" role="status" aria-live="polite"></div><button type="button" id="stop" hidden></button><button type="button" id="see-preview" hidden></button></div><section id="excerpt" hidden><p></p><pre tabindex="0"></pre></section>
+    <div id="more" hidden><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg><span></span></div><div id="progress" hidden><div id="status" role="status" aria-live="polite"></div><button type="button" id="stop" hidden></button><button type="button" id="see-preview" hidden></button><button type="button" id="open-protected" hidden></button></div><section id="excerpt" hidden><p></p><pre tabindex="0"></pre></section>
     <section id="summary-view" hidden><button type="button" id="summary-back"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m9.5 4-4 4 4 4"/></svg><span></span></button><div id="summary-body" tabindex="0"><p id="summary-text"></p></div></section></section>`;
   document.documentElement.append(host);
   const $ = id => shadow.getElementById(id);
@@ -357,6 +294,7 @@
     toggle.querySelector('span').textContent = $('title').textContent = title();
     $('stop').textContent = t('side.stop');
     $('see-preview').textContent = previewLabel();
+    $('open-protected').textContent = t('side.outline.openProtected');
     $('excerpt').firstChild.textContent = previewNote();
     $('stop').title = t('side.stopTip');
     $('summary-back').lastElementChild.textContent = t('side.outline.summaryBack');
@@ -380,7 +318,7 @@
 
   let currentPath = path(), filter = 'all', index = null, dom = new Map(), selected = '';
   let processOnly = new Set();
-  let unavailableId = '', fetcher = null, locating = null, state = null, jumpState = null, renderKey = '', frame = 0;
+  let protectedTarget = null, unavailableId = '', fetcher = null, locating = null, state = null, jumpState = null, renderKey = '', frame = 0;
   let markTimer = 0, marked = null;
   const theme = matchMedia('(prefers-color-scheme: dark)');
   function clearMark() {
@@ -473,6 +411,7 @@
     const message = (jumpState || state)?.() || '';
     $('progress').hidden = !message;
     $('stop').hidden = !locating || jumpState !== finding;
+    $('open-protected').hidden = !protectedTarget || !!locating;
     $('see-preview').hidden = !unavailableId || !index?.some(row => row.id === unavailableId && row.body);
     if (status.textContent !== message) status.textContent = message;
   }
@@ -610,390 +549,247 @@
   }
 
   function clearPreview() {
+    protectedTarget = null;
     unavailableId = '';
     $('excerpt').hidden = true;
     $('excerpt').lastChild.textContent = '';
   }
-  async function nativePosition(job, action, from) {
-    if (route()?.share || !globalThis.chrome?.runtime?.sendMessage) return {code:'unsupported'};
-    let timer;
+  // Same native message-ID route for every standard ChatGPT conversation.
+  // No historical scroll harvesting, guessed offsets or repeated requests.
+  const sendDirect = message => {
     try {
-      const timeout = new Promise(resolve => {timer = setTimeout(() => resolve({code:'unsupported'}),3200);});
-      const request = chrome.runtime.sendMessage({type:'outline:native',path:from,
-        messageId:job.id,token:job.token,action});
-      return await Promise.race([request,timeout]) || {code:'unsupported'};
-    } catch { return {code:'unsupported'}; }
-    finally { clearTimeout(timer); }
-  }
-  function clearRequest(job) {
-    const root = document.documentElement;
-    if (root.getAttribute(requestAttr) === job.token) root.removeAttribute(requestAttr);
-  }
-  // Poll for actual native DOM/geometry progress rather than declaring that
-  // a fixed number of scroll attempts means a message is absent.
-  function waitForView(signal, duration, ready) {
-    return new Promise(resolve => {
-      const deadline = performance.now() + duration;
-      let timer;
-      function finish(result) {
-        clearTimeout(timer);
-        signal.removeEventListener('abort', cancel);
-        resolve(result);
-      }
-      function cancel() { finish(false); }
-      function check() {
-        if (signal.aborted) return cancel();
-        if (ready()) return finish(true);
-        if (performance.now() >= deadline) return finish(false);
-        timer = setTimeout(check, 95);
-      }
-      signal.addEventListener('abort', cancel, {once:true});
-      timer = setTimeout(check, 65);
-    });
+      const call=globalThis.chrome?.runtime?.sendMessage?.(message);
+      return Promise.resolve(call).catch(()=>null);
+    } catch {return Promise.resolve(null);}
+  };
+  const nativePath = () => /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/.test(path());
+  function protectionNeeded() {
+    // Read presence only: never copy, serialize, clear, submit or restore
+    // a user's ChatGPT input. The alternative tab uses the exact same route.
+    if(document.querySelector('[data-archive-owned="editor-workbench"],iframe[data-archive-owned="print"]')) return true;
+    const sidebar=document.querySelector('[data-archive-owned="fast-text"]');
+    if(sidebar && (!sidebar.hidden || sidebar.shadowRoot?.getElementById('stop')?.disabled===false))return true;
+    if([...document.querySelectorAll('[data-archive-owned="fast-text-ask"]')].some(visible))return true;
+    if([...document.querySelectorAll('[data-testid="stop-button"],button[aria-label="Stop streaming"],button[aria-label="Stop generating"],button[aria-label="停止生成"],[data-talvt-turn-state="in_progress"]')].some(visible))return true;
+    const inputs=[...document.querySelectorAll('#prompt-textarea,textarea[name="prompt-textarea"],[data-composer-markdown][contenteditable="true"],form[data-chatgpt-composer] [contenteditable="true"],[data-type="unified-composer"] [contenteditable="true"],[contenteditable="true"][role="textbox"]')]
+      .filter(e=>!e.closest('[data-archive-owned]')&&(visible(e)||e.matches('#prompt-textarea,textarea[name="prompt-textarea"]')));
+    if(inputs.some(e=>String(e.value ?? e.textContent ?? '').replace(/[\u200B-\u200D\uFEFF]/g,'').trim()))return true;
+    // Attachment-only drafts and an in-progress native edit are not text.
+    if(inputs.some(e=>e.querySelector('img,video,audio,[data-file-id],[data-attachment-id]')))return true;
+    const forms=new Set([...document.querySelectorAll('form[data-chatgpt-composer],[data-type="unified-composer"],[data-composer-surface="true"]')].filter(visible));
+    for(const e of inputs) {
+      const scope=e.closest('form,[data-type="unified-composer"],[data-composer-surface="true"]');
+      if(scope&&visible(scope))forms.add(scope);
+    }
+    for(const form of forms){
+      if([...form.querySelectorAll('input[type="file"]')].some(e=>e.files?.length))return true;
+      if([...form.querySelectorAll('[data-attachment-id],[data-file-id],[data-testid*="attachment-preview"],[data-testid*="file-preview"],[data-testid*="remove-attachment"],img,video,audio')].some(visible))return true;
+      // An enabled submit affordance with no text is evidence of an upload
+      // or native composer state we cannot safely reconstruct.
+      if([...form.querySelectorAll('#composer-submit-button,[data-testid="send-button"]')].some(e=>visible(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&
+          (e.id!=='composer-submit-button'||e.matches('[data-testid="send-button"]')||/send|\u53d1\u9001|\u50b3\u9001/i.test(e.getAttribute('aria-label')||'')))) return true;
+    }
+    return false;
   }
   function stopJump() {
-    const job = locating;
-    if (!job) return;
-    locating = null;
+    const job=locating;
+    if(!job)return;
+    locating=null;
     job.controller.abort();
-    clearRequest(job);
+    if(job.token&&!job.resumed)void sendDirect({type:'outline:direct-cancel',token:job.token});
   }
-  // Use ChatGPT's real pagination boundary, never a guessed pixel for the
-  // destination. Proceed only when observed message IDs approach the target.
-  function historyRange(ordinals, box, localOnly=false) {
-    const slots=new Map();
-    for (const node of sourceNodes()) {
-      const slot=node.closest('[data-virtualized-turn]');
-      if (!slot || scroller(node)!==box || !visible(slot)) continue;
-      for (const id of messageIds(node)) {
-        if (!ordinals.has(id)) continue;
-        const value=ordinals.get(id);
-        const r=slots.get(slot)??{first:Infinity,last:-1,firstSlot:slot,lastSlot:slot};
-        r.first=Math.min(r.first,value);
-        r.last=Math.max(r.last,value);
-        slots.set(slot,r);
-      }
-    }
-    const merge=(a,b)=>{
-      if (!a) return {...b};
-      if (b.first<a.first) {a.first=b.first;a.firstSlot=b.firstSlot;}
-      if (b.last>a.last) {a.last=b.last;a.lastSlot=b.lastSlot;}
-      return a;
-    };
-    if (!localOnly) return [...slots.values()].reduce(merge,null);
-    // A sticky newest turn can stay mounted tens of thousands of pixels
-    // away. Its ID must not make a distant gap look like loaded history.
-    const geometry=[...slots.values()].map(r=>({r,rect:r.firstSlot.getBoundingClientRect()}))
-      .filter(x=>x.rect.height>0).sort((a,b)=>a.rect.top-b.rect.top);
-    const gap=Math.max(1000,box.clientHeight*1.4), groups=[];
-    for (const {r,rect} of geometry) {
-      const last=groups.at(-1);
-      if (!last || rect.top-last.bottom>gap) groups.push({top:rect.top,bottom:rect.bottom,r:{...r}});
-      else {last.bottom=Math.max(last.bottom,rect.bottom);merge(last.r,r);}
-    }
-    const middle=viewportTop(box)+box.clientHeight/2;
-    const distance=g=>Math.max(g.top-middle,middle-g.bottom,0);
-    const nearest=groups.sort((a,b)=>distance(a)-distance(b));
-    if (nearest.length>1 && distance(nearest[0])===distance(nearest[1])) return null;
-    return nearest[0]?.r ?? null;
-  }
-  async function loadHistory(job, active, box, nativeConfirmed=false) {
-    const order = new Map(rows().map((r,i)=>[r.id,i]));
-    const wanted = order.get(job.id);
-    let range = historyRange(order,box,nativeConfirmed);
-    if (wanted===undefined || !range || route()?.share) return null;
-    const directionFor = r => wanted<r.first ? -1 : wanted>r.last ? 1 : 0;
-    let direction=directionFor(range), turned=false, reanchored=false;
-    if (!direction || (!nativeConfirmed && (wanted===range.first-1 || wanted===range.last+1))) return null;
-    const started=performance.now(), visited=new Set();
-    // A large conversation can span more than seven real history pages.
-    // Allow that only while each move proves progress toward the target.
-    for (let step=0; step<maxHistorySteps; step++) {
-      const remaining=historyBudgetMs-(performance.now()-started);
-      const signature=[direction,range.first,range.last,Number(reanchored)].join(':');
-      if (remaining<1300 || visited.has(signature)) break;
-      visited.add(signature);
-      if (!active() || !box.isConnected) return null;
-      const before=range, earlier=direction===-1, beforeHeight=box.scrollHeight;
-      // Backfill earlier pages at the host's top edge. After backfill may
-      // overshoot, advance just past the measured last rendered turn; jumping
-      // to the whole scroll area's bottom would reopen the newest page.
-      const edge=earlier?0:limit(box,box.scrollTop+
-        before.lastSlot.getBoundingClientRect().bottom-viewportTop(box)-120);
-      if (Math.abs(box.scrollTop-edge)<=2) return null;
-      job.motion='history';
-      job.historySteps=step+1;
-      status.dataset.historySteps=String(job.historySteps);
-      teleport(box,edge);
-      const movedAt=performance.now();
-      let proposal=null, candidateKey='', stableAt=0, exact=null, contentProgress=false;
-      const progressed=await waitForView(job.controller.signal,Math.min(6200,remaining),()=>{
-        if (!active()) return true;
-        const hit=target(job.id,job.role);
-        exact=hit?{hit}:adjacentBoundary(job.id);
-        const current=historyRange(order,box,nativeConfirmed);
-        const advance=current&&(earlier?current.first<before.first:current.last>before.last);
-        contentProgress=earlier&&!reanchored&&current&&current.first<=before.first&&
-          box.scrollHeight-beforeHeight>240&&box.scrollTop>100;
-        // The host can expose a different slice at scrollTop zero before
-        // it restores its anchor. Do not dispatch the next load in that gap.
-        if (!exact && ((!advance&&!contentProgress) || (earlier&&box.scrollTop<=2))) {
-          candidateKey='';return false;
-        }
-        const root=exact?.hit?scroller(exact.hit):exact?.box??box;
-        if (!root?.isConnected) return false;
-        const key=[!!exact?.hit,!!exact?.box,current?.first,current?.last,Math.round(root.scrollTop),root.scrollHeight].join(':');
-        const now=performance.now();
-        if (candidateKey!==key) {candidateKey=key;stableAt=now;return false;}
-        if (now-stableAt<850 || now-movedAt<1300) return false;
-        proposal=current;
-        return true;
-      });
-      if (!active()) return null;
-      // Mounted rows and loaded rows differ. After a prepend, ChatGPT may
-      // restore a later scroll anchor even though the target entered its
-      // native list. Re-check exact membership once without another scroll.
-      if (!progressed) return {reprobe:true};
-      if (exact) return exact;
-      if (!proposal) return null;
-      const advanced=earlier?proposal.first<before.first:proposal.last>before.last;
-      if (!advanced&&!contentProgress) return null;
-      reanchored=!advanced;
-      range=proposal;
-      const next=directionFor(range);
-      if (!next) return {reprobe:true};
-      if (next!==direction) {
-        if (turned) return null;
-        turned=true;
-        direction=next;
-      }
-    }
-    job.historyBudgetReached = true;
-    return null;
-  }
-  // Observe the current, exact target. One corrective alignment is permitted
-  // only after demonstrated bottom-follow has settled. No synthetic input,
-  // layout masking, retries, or scrolling back to the original position.
-  function watchTarget(job, active) {
-    let baseline = null, bottomBase = null, prior = null, stableSince = 0;
-    let followed = false, landed = null, visiblePosition=null, reflowed=false, neighborWatch=null;
-    const ready = waitForView(job.controller.signal,historyBudgetMs+20000,() => {
-      if (!active()) return true;
-      const now = performance.now();
-      if (job.dispatchedAt && now-job.dispatchedAt>=7200) return true;
-      const node = target(job.id,job.role);
-      const box = node && scroller(node);
-      if (!box?.isConnected || !owns(box,node)) {
-        if (prior?.visible && job.dispatchedAt) job.lostVisibility = true;
-        if (job.motion==='native' && job.dispatchedAt && job.safeToCorrect && !job.mountBridge) {
-          const near=adjacentBoundary(job.id);
-          if (!near) neighborWatch=null;
-          else if (neighborWatch?.box!==near.box || Math.abs(neighborWatch.aim-near.aim)>2 ||
-              Math.abs(neighborWatch.scroll-near.box.scrollTop)>2 || neighborWatch.height!==near.box.scrollHeight) {
-            neighborWatch={...near,scroll:near.box.scrollTop,height:near.box.scrollHeight,since:now};
-          } else if (now-neighborWatch.since>=850 && active()) {
-            job.mountBridge=true;
-            job.motion='adjacent-turn';
-            job.dispatchedAt=now;
-            teleport(near.box,near.aim);
-          }
-        }
-        baseline = bottomBase = prior = null;
-        followed = false;
-        return !!job.dispatchedAt && now-job.dispatchedAt>4500;
-      }
-      const offset = node.getBoundingClientRect().top - viewportTop(box);
-      const current = {node,box,offset,scroll:box.scrollTop,height:box.scrollHeight,client:box.clientHeight,
-        visible:messageOnScreen(node,box)};
-      current.bottom = current.height-current.client-current.scroll <= 4;
-      if (prior && prior.box !== box) job.containerChanged = true;
-      if (prior?.visible && !current.visible && job.dispatchedAt) job.lostVisibility = true;
-      const same = prior?.box === box && prior.node === node;
-      if (!same) {bottomBase = null; followed = false;}
-      if (current.visible) {visiblePosition=current;reflowed=false;}
-      else if (job.dispatchedAt && job.lostVisibility && visiblePosition?.node===node &&
-          visiblePosition.box===box && Math.abs(current.scroll+offset-visiblePosition.scroll-visiblePosition.offset)>24) {
-        reflowed=true;
-      }
-      if (job.motion !== 'none' && current.bottom && !job.recovered) {
-        if (!bottomBase || current.client!==bottomBase.client ||
-            Math.abs(current.scroll+offset-bottomBase.scroll-bottomBase.offset)>5) {
-          bottomBase = current;
-          followed = false;
-        } else if (current.scroll-bottomBase.scroll>24 && current.height-bottomBase.height>24) {
-          followed = true;
-        }
-      } else {
-        bottomBase = null;
-        followed = false;
-      }
-      const stable = same && baseline && baseline.visible===current.visible &&
-        Math.abs(baseline.offset-offset)<=2 && Math.abs(baseline.scroll-current.scroll)<=2 &&
-        Math.abs(baseline.height-current.height)<=2 && baseline.client===current.client;
-      prior = current;
-      if (!stable) {baseline = current; stableSince = now; return false;}
-      if (!job.dispatchedAt) return false;
-      // A native scroll can stop at a tall previous turn although the
-      // exact requested body is now fully mounted just outside the viewport.
-      if (job.motion !== 'none' && job.safeToCorrect &&
-          ((followed && current.bottom) || job.motion==='adjacent-turn' || job.motion==='native' || reflowed) && !job.recovered &&
-          !current.visible && now-stableSince>=1650 && active()) {
-        const aim = center(node,box);
-        if (Math.abs(aim-current.scroll)>2) {
-          job.recovered = true;
-          teleport(box,aim);
-          baseline = bottomBase = prior = null;
-          followed = false;
-        }
-        return false;
-      }
-      if (!current.visible && !followed && now-job.dispatchedAt>4500) return true;
-      if (!current.visible || now-Math.max(stableSince,job.dispatchedAt)<2500) return false;
-      landed = node;
-      return true;
-    });
-    return ready.then(ok=>ok && active() ? landed : null);
-  }
-  async function jump(id) {
-    if (path() !== currentPath || locating?.id === id) return;
-    const role = rows().find(row => row.id === id)?.role;
-    if (!role) return;
-    stopJump();
-    clearMark();
-    clearPreview();
-    selected = '';
-    const from = currentPath;
-    const job = locating = {id,role,token:crypto.randomUUID(),controller:new AbortController(),
-      motion:'none',native:'not-checked',lostVisibility:false,containerChanged:false};
-    const active = () => locating === job && path() === from && !panel.hidden && host.isConnected;
-    const fail = reason => {
-      unavailableId = id;
-      jumpState = failed;
-      job.result = reason;
-    };
-    document.documentElement.setAttribute(requestAttr,job.token);
-    delete status.dataset.historySteps;
-    jumpState = finding;
+  function settleResult(job,result) {
+    if(locating!==job)return;
+    locating=null;
+    job.controller.abort();
+    if(path()!==job.path)return;
+    status.dataset.motion='native-route';
+    status.dataset.native='direct';
+    status.dataset.result=result;
+    status.dataset.recovered=String(!!job.adjusted);
+    if(result==='stable'){selected=job.id;jumpState=found;}
+    else if(result==='cancelled'){jumpState=null;}
+    else {unavailableId=job.id;jumpState=failed;}
     render();
-    const observation = watchTarget(job,active);
-    try {
-      let hit = target(id,role);
-      if (!hit && !sourceNodes().length) {
-        await waitForView(job.controller.signal,4500,() => !active() || sourceNodes().length > 0);
-        if (!active()) return;
-        hit = target(id,role);
-      }
-      if (hit) {
-        const box = scroller(hit);
-        if (!box) {fail('no-viewport'); return;}
-        if (!messageOnScreen(hit,box)) {
-          job.motion = 'mounted';
-          teleport(box,center(hit,box));
-        }
-      } else {
-        // One native dispatch only. An unavailable adapter can use an exact
-        // DOM placeholder, but never guesses a rank or a scroll coordinate.
-        const probe = await nativePosition(job,'probe',from);
-        if (!active()) return;
-        job.native = probe.code;
-        hit = target(id,role);
-        if (hit) {
-          const box = scroller(hit);
-          if (!box) {fail('no-viewport'); return;}
-          if (!messageOnScreen(hit,box)) {
-            job.motion = 'mounted';
-            teleport(box,center(hit,box));
-          }
-        } else {
-          const box = scroller(sourceNodes()[0]);
-          const slot = box && placeholder(id,box);
-          const adjacent = !slot && adjacentBoundary(id);
-          if (slot) {
-            job.motion = 'exact-slot';
-            teleport(box,center(slot,box));
-          } else if (adjacent) {
-            job.motion = 'adjacent-turn';
-            teleport(adjacent.box,adjacent.aim);
-          } else if (probe.code === 'available') {
-            job.motion = 'native';
-            job.native = (await nativePosition(job,'jump',from)).code;
-          } else if (box && probe.code!=='ambiguous') {
-            const arrival=await loadHistory(job,active,box);
-            if (!active()) return;
-            if (arrival?.hit) {
-              const viewport=scroller(arrival.hit);
-              if (!viewport?.isConnected) {fail('no-viewport'); return;}
-              if (!messageOnScreen(arrival.hit,viewport)) teleport(viewport,center(arrival.hit,viewport));
-            } else if (arrival?.box) {
-              job.motion='adjacent-turn';
-              teleport(arrival.box,arrival.aim);
-            } else if (arrival?.reprobe) {
-              const fresh=await nativePosition(job,'probe',from);
-              if(!active())return;
-              job.native=fresh.code;
-              if (fresh.code!=='available') {fail('unavailable'); return;}
-              job.motion='native';
-              job.native=(await nativePosition(job,'jump',from)).code;
-            } else {fail(job.historyBudgetReached ? 'history-budget' : 'unavailable'); return;}
-          } else {fail('unavailable'); return;}
-        }
-      }
-      if (!active()) return;
-      job.dispatchedAt = performance.now();
-      job.safeToCorrect = job.motion !== 'native' || job.native === 'dispatched';
-      clearRequest(job);
-      let landed = await observation;
-      if (!active()) return;
-      if (!landed && job.motion==='native' && !job.historySteps && !job.recovered &&
-          job.native==='dispatched' && !target(id,role)) {
-        // The native promise can resolve while only neighboring turns are
-        // mounted. Do not dispatch it again: use their real measured edge.
-        const box=scroller(sourceNodes()[0]);
-        job.dispatchedAt=0;
-        const arrival=box?.isConnected && await loadHistory(job,active,box,true);
-        if (!active()) return;
-        if (arrival?.hit || arrival?.box) {
-          const next=watchTarget(job,active);
-          if (arrival.hit) {
-            const viewport=scroller(arrival.hit);
-            job.motion='history';
-            if (viewport?.isConnected && !messageOnScreen(arrival.hit,viewport))
-              teleport(viewport,center(arrival.hit,viewport));
-          } else {
-            job.motion='adjacent-turn';
-            teleport(arrival.box,arrival.aim);
-          }
-          job.dispatchedAt=performance.now();
-          landed=await next;
-          if (!active()) return;
-        }
-      }
-      if (!landed) {fail(job.lostVisibility ? 'lost-visibility' : 'unconfirmed'); return;}
-      selected = id;
-      highlight(landed);
-      jumpState = found;
-      job.result = 'stable';
-    } finally {
-      job.controller.abort();
-      clearRequest(job);
-      if (locating === job) {
-        locating = null;
-        if (path() === from) {
-          // Per-tab, latest result only. No IDs, text, URL, storage or upload.
-          status.dataset.motion = job.motion;
-          status.dataset.native = ['available','dispatched','not-in-list','unsupported','ambiguous','cancelled'].includes(job.native) ? job.native : 'not-checked';
-          status.dataset.result = job.result || 'cancelled';
-          status.dataset.containerChanged = String(job.containerChanged);
-          status.dataset.recovered = String(!!job.recovered);
-          status.dataset.mountBridge = String(!!job.mountBridge);
-          render();
-        }
-      }
+  }
+  function recordFor(job) {
+    return {path:job.path,id:job.id,role:job.role,token:job.token,filter,
+      query:search.value,listY:list.scrollTop};
+  }
+  async function jump(id,inNewTab=false) {
+    if(path()!==currentPath || locating?.id===id)return;
+    const row=rows().find(r=>r.id===id);
+    if(!row||!normalizeRole(row.role))return;
+    stopJump();clearMark();clearPreview();
+    if(!nativePath()){unavailableId=id;jumpState=shareNotice;render();return;}
+    if(!inNewTab&&protectionNeeded()){
+      protectedTarget={id,role:row.role};
+      jumpState=protectedNotice;render();return;
     }
+    selected='';
+    const job=locating={id,role:row.role,path:currentPath,token:crypto.randomUUID(),controller:new AbortController()};
+    jumpState=finding;status.dataset.motion='native-route';status.dataset.result='pending';render();
+    const answer=await sendDirect({type:inNewTab?'outline:direct-new-tab':'outline:direct-prepare',...recordFor(job)});
+    if(locating!==job||path()!==job.path){
+      if(!inNewTab)void sendDirect({type:'outline:direct-cancel',token:job.token});
+      return;
+    }
+    if(inNewTab){
+      if(answer?.code==='opened'){
+        locating=null;job.controller.abort();jumpState=openedNotice;status.dataset.result='opened-tab';render();
+      }else settleResult(job,'unavailable');
+      return;
+    }
+    // Recheck immediately before navigation: typing or opening the editor
+    // while the worker prepared the handoff must not lose in-memory state.
+    if(protectionNeeded()){
+      stopJump();protectedTarget={id,role:row.role};jumpState=protectedNotice;render();return;
+    }
+    let url;
+    try{url=new URL(answer?.url);}catch{}
+    if(answer?.code!=='prepared'||!url||url.origin!==location.origin||url.pathname!==path()||
+        url.searchParams.get('messageId')!==id||url.searchParams.get('src')!=='history_search'){
+      stopJump();unavailableId=id;jumpState=failed;status.dataset.result='unavailable';render();return;
+    }
+    job.navigating=true;
+    // A real document navigation lets ChatGPT hydrate only the requested
+    // segment. Its URL parameter may disappear before document_idle.
+    try{location.assign(url.href);}
+    catch{stopJump();unavailableId=id;jumpState=failed;status.dataset.result='unavailable';render();}
+  }
+  // Native navigation can hydrate the correct virtualized segment but land
+  // a few turns away (the host's row-height estimate is not exact). Correct
+  // ONLY inside that already-rendered segment, using verified neighbor IDs.
+  // Never traverse history pages or move to a different conversation/route.
+  function nearbyVirtualRange(id) {
+    if(!index)return null;
+    const orders=new Map(index.map((r,i)=>[r.id,i])),wanted=orders.get(id);
+    if(wanted===undefined)return null;
+    const segments=new Map();
+    for(const [key,row] of readDom()){
+      const order=orders.get(key),node=row.anchor;
+      if(order===undefined)continue;
+      const segment=node.closest('[data-virtualized-turns-below],[data-virtualized-turns-above]');
+      if(!segment)continue;
+      const box=scroller(node);
+      if(!box?.isConnected||!owns(box,segment))continue;
+      if(!segments.has(segment))segments.set(segment,{segment,box,points:[]});
+      const turn=node.closest('[data-virtualized-turn]')||node;
+      segments.get(segment).points.push({order,y:absoluteTop(node,box),turnTop:absoluteTop(turn,box),turnBottom:absoluteTop(turn,box)+turn.getBoundingClientRect().height});
+    }
+    const ranges=[];
+    for(const r of segments.values()){
+      r.points.sort((a,b)=>a.order-b.order);
+      if(r.points.length<2||r.points.some((p,i)=>i&&p.y<=r.points[i-1].y))continue;
+      const lo=r.points[0],hi=r.points.at(-1);
+      const distance=wanted<lo.order?lo.order-wanted:wanted>hi.order?wanted-hi.order:0;
+      if(distance>12||!distance)continue; // missing inside a mounted range is not a geometry issue
+      const top=absoluteTop(r.segment,r.box),bottom=top+r.segment.getBoundingClientRect().height;
+      const scroll=position(r.box),height=r.box.clientHeight;
+      if(height<100||bottom-top<height*2)continue;
+      ranges.push({...r,wanted,lo,hi,distance,top,bottom,scroll,height,extent:extent(r.box)});
+    }
+    ranges.sort((a,b)=>a.distance-b.distance);
+    return ranges.length&&(!ranges[1]||ranges[1].distance>ranges[0].distance)?ranges[0]:null;
+  }
+  function correctNearby(job,range) {
+    const {box,segment,wanted,lo,hi,distance,top,bottom,scroll,height}=range;
+    const local=job.local||(job.local={count:0,box,segment,start:scroll,seen:new Set(),trace:[]});
+    if(local.count>=6||local.box!==box||local.segment!==segment)return false;
+    const forward=wanted>hi.order,edge=forward?hi:lo;
+    // Measured edges, not estimated average message heights. Move just beyond
+    // the nearest mounted turn so the host can mount its immediate neighbor.
+    // Extent/scroll positions can change substantially as images and long
+    // replies are measured. Recompute from the live DOM on every correction.
+    const key=[lo.order,hi.order,Math.round(scroll/height*4)].join(':');
+    if(local.seen.has(key))return false;
+    local.seen.add(key);
+    let aim=forward?edge.turnBottom-height*0.35:edge.turnTop-height*0.65;
+    if(forward&&aim<=scroll+height*0.1)aim=scroll+height*0.6;
+    if(!forward&&aim>=scroll-height*0.1)aim=scroll-height*0.6;
+    // Stay inside the same native segment. No edge pagination or historical
+    // scanning; if it isn't reachable within this small budget, report failure.
+    const min=Math.max(0,top+height*0.2,local.start-height*12);
+    const max=Math.min(range.extent,bottom-height*1.2,local.start+height*12);
+    if(max<min)return false;
+    aim=Math.max(min,Math.min(max,aim));
+    if(Math.abs(aim-scroll)<height*0.1)return false;
+    local.count++;status.dataset.localSteps=String(local.count);
+    local.trace.push([lo.order+1,hi.order+1,Math.round(scroll),Math.round(aim),Math.round(top),Math.round(bottom),Math.round(extent(box))]);
+    status.dataset.localTrace=JSON.stringify(local.trace);
+    teleport(box,aim);return true;
+  }
+  async function resumeDirect() {
+    const initialPath=currentPath;
+    const answer=await sendDirect({type:'outline:direct-take'});
+    const p=answer?.pending;
+    if(answer?.code!=='ready'||!p||p.path!==path()||initialPath!==path()||p.expiresAt<=Date.now()||
+        !normalizeRole(p.role)||typeof p.id!=='string'||!host.isConnected||host.hidden||locating)return;
+    // Restore only the directory's own ephemeral UI. In particular, do not
+    // focus (or mutate) ChatGPT's composer, the editor, or any selection.
+    filter=['all','user','assistant'].includes(p.filter)?p.filter:'all';
+    search.value=typeof p.query==='string'?p.query:'';
+    hintDismissed=p.listY>1;
+    refreshDom();
+    panel.hidden=false;toggle.setAttribute('aria-expanded','true');
+    const job=locating={id:p.id,role:p.role,path:p.path,token:p.token,resumed:true,
+      controller:new AbortController(),adjusted:false};
+    jumpState=finding;status.dataset.motion='native-route';status.dataset.result='pending';render();
+    // Index the newly opened native view in parallel; restore the former
+    // scroll range only after full directory data has had a chance to arrive.
+    const indexing=loadIndex();
+    void Promise.resolve(indexing).then(()=>{
+      if(path()!==p.path||panel.hidden||!host.isConnected||search.value!==p.query||filter!==p.filter)return;
+      if(locating===job||selected===p.id||unavailableId===p.id){
+        list.scrollTop=Number.isFinite(p.listY)?p.listY:0;
+        const row=list.querySelector('button[data-id="'+CSS.escape(p.id)+'"]');
+        if(row){
+          const a=row.getBoundingClientRect(),b=list.getBoundingClientRect();
+          if(a.top<b.top)list.scrollTop+=a.top-b.top;
+          else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;
+        }
+        updateOutlineScroll();
+      }
+    });
+    const deadline=performance.now()+30000;
+    let prior=null,stableSince=0,localPrior=null,localSince=0,lastRangeCheck=0;
+    const finish=()=>{
+      if(locating!==job||job.controller.signal.aborted||path()!==job.path||panel.hidden)return;
+      const now=performance.now(),node=target(job.id,job.role),box=node&&scroller(node);
+      if(now>deadline){settleResult(job,'unavailable');return;}
+      if(node&&box?.isConnected&&owns(box,node)){
+        const r=node.getBoundingClientRect();
+        const current={node,box,offset:r.top-viewportTop(box),scroll:position(box),height:box.scrollHeight,visible:messageOnScreen(node,box)};
+        const stable=prior?.node===node&&prior.box===box&&prior.visible===current.visible&&
+          Math.abs(prior.offset-current.offset)<=2&&Math.abs(prior.scroll-current.scroll)<=2&&Math.abs(prior.height-current.height)<=2;
+        if(!stable){prior=current;stableSince=now;}
+        else if(current.visible&&now-stableSince>=1700){
+          highlight(node);settleResult(job,'stable');return;
+        }else if(!current.visible&&!job.adjusted&&now-stableSince>=1000){
+          // One final exact-ID alignment AFTER ChatGPT loaded the requested
+          // body is permitted. Never search or scroll through other turns.
+          const aim=center(node,box);
+          if(Math.abs(aim-current.scroll)>2){job.adjusted=true;teleport(box,aim);prior=null;stableSince=now;}
+        }
+      }else{
+        prior=null;stableSince=0;
+        if(now-lastRangeCheck>=500&&now+2000<deadline){
+          lastRangeCheck=now;
+          const r=nearbyVirtualRange(job.id);
+          const same=r&&localPrior&&r.box===localPrior.box&&r.segment===localPrior.segment&&
+            r.lo.order===localPrior.lo.order&&r.hi.order===localPrior.hi.order&&
+            Math.abs(r.scroll-localPrior.scroll)<=2&&Math.abs(r.extent-localPrior.extent)<=2;
+          if(!same){localPrior=r;localSince=now;}
+          else if(now-localSince>=(job.local?1400:2200)&&correctNearby(job,r)){localPrior=null;localSince=now;}
+        }
+      }
+      setTimeout(finish,100);
+    };
+    finish();
   }
   function cancelJump(event) {
     if (!event.isTrusted || event.composedPath().includes(host)) return;
-    if (locating) {
+    if (locating && !locating.navigating) {
       stopJump();
       jumpState = null;
       render();
@@ -1001,6 +797,7 @@
   }
   toggle.onclick = () => panel.hidden ? open() : close(true);
   $('close').onclick = () => close(true);
+  $('open-protected').onclick = () => { if(protectedTarget) void jump(protectedTarget.id,true); };
   $('see-preview').onclick = () => {
     const row = index?.find(row => row.id === unavailableId);
     if (!row?.body) return;
@@ -1140,7 +937,11 @@
   });
   observer.observe(document.documentElement, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['class','data-theme','hidden','aria-hidden','data-mode','data-message-author-role','data-message-id','data-chatgpt-search-message-ids','data-chatgpt-selection-message-id','data-turn','data-user-message-bubble','data-chatgpt-assistant-response','data-markdown-text-style','data-message-content']});
   for (const event of ['resize','popstate','pageshow']) addEventListener(event, queue);
+  addEventListener('pageshow',event=>{
+    if(event.persisted&&locating?.navigating){stopJump();jumpState=null;render();}
+  });
   for (const event of ['wheel','pointerdown','keydown','touchstart']) addEventListener(event, cancelJump, {capture:true,passive:true});
   theme.addEventListener('change', queue);
   syncPage();
+  void resumeDirect();
 })();

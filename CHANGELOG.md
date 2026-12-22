@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.14.23 · Native message direct navigation
+
+- Use one native ChatGPT message-ID route for standard conversation links, including unloaded history. Verify original visible message identity after navigation and stop on failure instead of repeatedly scrolling.
+- Restore the directory filter, search, selection and scroll position using a short-lived per-tab handoff.
+- If an unsent input, attachment, editor or ongoing task exists, offer the same native target in a new tab while preserving the original page. No new permissions.
+
+## 1.14.22 · Long conversation navigation
+
+- Allow deep history loading to continue while the indexed message range makes measurable progress, with cancellation and elapsed-time limits.
+- Recognize image-only user messages using a unique native message ID, explicit user-unit semantics and visible media. Ignore toolbar icons and ambiguous IDs.
+- Normalize forward and reverse native scroll coordinates; existing editor, export, layout and permissions remain unchanged.
+
 ## 1.14.21 · Compact installation guide
 
 - The update banner is collapsed by default. Expand it for two short, three-step paths: update in place or clean reinstall.

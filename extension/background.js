@@ -1,11 +1,79 @@
 // The words of its errors, in the language picked in the settings.
-importScripts(...['en', 'zh_CN', 'zh_TW', 'ja', 'ko', 'es', 'pt_BR', 'fr', 'de', 'ru'].map(l => `locales/${l}.js`), 'i18n.js', 'outline-native.js');
+importScripts(...['en', 'zh_CN', 'zh_TW', 'ja', 'ko', 'es', 'pt_BR', 'fr', 'de', 'ru'].map(l => `locales/${l}.js`), 'i18n.js');
 const I18n = globalThis.ChatExportI18n, t = I18n.t;
 const allowed = url => /^https:\/\/(chatgpt\.com|chat\.openai\.com)\//.test(url || '');
 // The panel lives in the page (manifest content_scripts) and the toolbar icon opens popup.html.
 // Tabs opened before the extension was installed or reloaded have no script, or the old version's
 // script cut off from the extension: they get the current one.
 const contentFiles = () => chrome.runtime.getManifest().content_scripts[0].js;
+// A target handoff survives one native document navigation, never stores a
+// message body or composer draft, and is scoped to one extension session/tab.
+const outlineKey = tabId => 'pagecraft-outline-direct:' + tabId;
+const outlinePath = pathname => /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/.test(pathname);
+const outlineToken = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
+const outlineId = value => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
+async function outlineDirect(message,sender) {
+  const store=chrome.storage.session;
+  if(sender.frameId!==0 || !store || !Number.isInteger(sender.tab.id)) return {code:'unsupported'};
+  const tabId=sender.tab.id, key=outlineKey(tabId);
+  const liveTab=await chrome.tabs.get(tabId);
+  const liveUrl=new URL(liveTab.url || sender.tab.url || sender.url);
+  if(!allowed(liveUrl.href)||liveUrl.origin!==new URL(sender.url).origin) return {code:'unsupported'};
+  if(message.type==='outline:direct-take'){
+    const pending=(await store.get(key))[key];
+    if(!pending)return {code:'empty'};
+    if(pending.expiresAt<=Date.now()||pending.origin!==liveUrl.origin||pending.path!==liveUrl.pathname){
+      await store.remove(key);return {code:'empty'};
+    }
+    // The source content script (or duplicate same-document injection) may
+    // not consume its own handoff before the browser has navigated.
+    if(pending.sourceDocument && sender.documentId===pending.sourceDocument)return {code:'empty'};
+    await store.remove(key);
+    return {code:'ready',pending};
+  }
+  if(message.type==='outline:direct-cancel'){
+    const pending=(await store.get(key))[key];
+    if(pending?.token===message.token)await store.remove(key);
+    return {code:'cancelled'};
+  }
+  if(!outlinePath(liveUrl.pathname)||liveUrl.pathname!==message.path||
+      !outlineId(message.id)||!outlineToken(message.token)||!['user','assistant'].includes(message.role))
+    return {code:'unsupported'};
+  const target=new URL(liveUrl.href);
+  target.searchParams.delete('historySearchQuery');
+  target.searchParams.set('src','history_search');
+  target.searchParams.set('messageId',message.id);
+  target.hash='';
+  const pending={origin:liveUrl.origin,path:liveUrl.pathname,id:message.id,role:message.role,token:message.token,
+    filter:['all','user','assistant'].includes(message.filter)?message.filter:'all',
+    query:typeof message.query==='string'?message.query.slice(0,2048):'',
+    listY:Number.isFinite(message.listY)?Math.max(0,Math.min(1000000,message.listY)):0,
+    expiresAt:Date.now()+90000,sourceDocument:sender.documentId||null};
+  if(message.type==='outline:direct-prepare'){
+    await store.set({[key]:pending});
+    return {code:'prepared',url:target.href};
+  }
+  if(message.type==='outline:direct-new-tab'){
+    // The original tab stays precisely as it was, including unsaved text,
+    // pending file uploads, in-progress export or a collapsed editor.
+    // An extension worker has no reliable current window. Bind the child
+    // explicitly to the opener's window (also when several windows exist).
+    const child=await chrome.tabs.create({url:'about:blank',windowId:liveTab.windowId,index:liveTab.index+1,openerTabId:tabId,active:false});
+    const childKey=outlineKey(child.id);
+    try {
+      await store.set({[childKey]:{...pending,sourceDocument:null}});
+      await chrome.tabs.update(child.id,{url:target.href,active:true});
+      return {code:'opened'};
+    } catch(error) {
+      await store.remove(childKey).catch(()=>{});
+      await chrome.tabs.remove(child.id).catch(()=>{});
+      throw error;
+    }
+  }
+  return {code:'unsupported'};
+}
+chrome.tabs?.onRemoved?.addListener(tabId=>{chrome.storage.session?.remove(outlineKey(tabId)).catch(()=>{});});
+
 chrome.runtime.onInstalled.addListener(async () => {
   for (const tab of await chrome.tabs.query({url: ['https://chatgpt.com/*', 'https://chat.openai.com/*']}))
     chrome.scripting.executeScript({target: {tabId: tab.id}, files: contentFiles()}).catch(() => {});
@@ -20,21 +88,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (!sender.tab || !allowed(sender.url)) return;
   (async () => {
     try {I18n.setLocale((await chrome.storage.local.get('language')).language);} catch {}
-    if (message.type === 'outline:native') {
-      // SPA transitions can leave sender.url on the original document
-      // route. The main-world adapter independently checks the live pathname
-      // and request token before reading or using any list handle.
-      const path = typeof message.path === 'string' ? message.path : '';
-      const chatId = path.match(/^\/(?:[\w-]+\/)*c\/([\w-]+)\/?$/)?.[1];
-      if (sender.frameId !== 0 || !chatId ||
-          !/^[\w-]{1,128}$/.test(message.messageId || '') ||
-          !/^[a-f0-9-]{36}$/.test(message.token || '') || !['probe','jump'].includes(message.action)) return {code:'unsupported'};
-      const target = sender.documentId ? {tabId:sender.tab.id,documentIds:[sender.documentId]} : {tabId:sender.tab.id,frameIds:[0]};
-      const [result] = await chrome.scripting.executeScript({target,world:'MAIN',
-        func:globalThis.pagecraftOutlineNative,args:[{path,chatId,messageId:message.messageId,
-          token:message.token,action:message.action}]});
-      return result?.result || {code:'unsupported'};
-    }
+    if (['outline:direct-prepare','outline:direct-take','outline:direct-cancel','outline:direct-new-tab'].includes(message.type)) return outlineDirect(message,sender);
     if (message.type === 'archive:download') {
       if (!message.url?.startsWith('blob:' + new URL(sender.url).origin + '/')) throw Error(t('bg.badDownload'));
       const filename=typeof message.filename==='string' && !/[\\/<>:"|?*\x00-\x1f]/.test(message.filename) && /\.(zip|md|json|html|docx|rtf)$/.test(message.filename) ? message.filename : 'conversation-archive.zip';
