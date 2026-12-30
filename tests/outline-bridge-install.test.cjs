@@ -56,12 +56,12 @@ test('timed-out native mutations are never retried or repaired as read-only pref
  const win=new JSDOM('<main/>',{url:'https://chatgpt.com/c/test-chat',runScripts:'outside-only'}).window;
  try{
   let requests=0,ensures=0;const later=win.setTimeout.bind(win);win.setTimeout=(fn,ms,...a)=>later(fn,Math.min(ms,20),...a);
-  win.chrome={runtime:{sendMessage:async()=>{ensures++;return {code:'ready'}}}};win.document.addEventListener('pagecraft:native-host-request-v26edge',()=>requests++);win.eval(fs.readFileSync(path.join(dir,'outline-native-relay.js'),'utf8'));
+  win.chrome={runtime:{sendMessage:async()=>{ensures++;return {code:'ready'}}}};win.document.addEventListener('pagecraft:native-host-request-v27speed',()=>requests++);win.eval(fs.readFileSync(path.join(dir,'outline-native-relay.js'),'utf8'));
   for(const operation of ['locate','page','align']){const r=await win.PageCraftNativeRelay.relay({document:win.document,window:win,conversationId:'test-chat',messageId:'msg',requestId:'ticket',inspectOnly:false,operation});assert.equal(r.reason,'main-world-bridge-timeout');}
   assert.equal(requests,3);assert.equal(ensures,0);
  }finally{win.close()}
 });
 test('user cancellation of missing bridge inspection neither installs host nor retries',async()=>{
  const win=new JSDOM('<main/>',{url:'https://chatgpt.com/c/test-chat',runScripts:'outside-only'}).window;
- try{let ensures=0,requests=0;win.chrome={runtime:{sendMessage:async()=>{ensures++;return {code:'ready'}}}};win.document.addEventListener('pagecraft:native-host-request-v26edge',()=>requests++);win.eval(fs.readFileSync(path.join(dir,'outline-native-relay.js'),'utf8'));const controller=new win.AbortController();const pending=win.PageCraftNativeRelay.relay({document:win.document,window:win,conversationId:'test-chat',messageId:'msg',requestId:'ticket',inspectOnly:true,signal:controller.signal});controller.abort();assert.equal((await pending).code,'cancelled');assert.equal(ensures,0);assert.equal(requests,1);}finally{win.close()}
+ try{let ensures=0,requests=0;win.chrome={runtime:{sendMessage:async()=>{ensures++;return {code:'ready'}}}};win.document.addEventListener('pagecraft:native-host-request-v27speed',()=>requests++);win.eval(fs.readFileSync(path.join(dir,'outline-native-relay.js'),'utf8'));const controller=new win.AbortController();const pending=win.PageCraftNativeRelay.relay({document:win.document,window:win,conversationId:'test-chat',messageId:'msg',requestId:'ticket',inspectOnly:true,signal:controller.signal});controller.abort();assert.equal((await pending).code,'cancelled');assert.equal(ensures,0);assert.equal(requests,1);}finally{win.close()}
 });

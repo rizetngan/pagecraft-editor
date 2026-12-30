@@ -303,8 +303,8 @@
   document.documentElement.append(host);
   const $ = id => shadow.getElementById(id);
   const toggle = $('toggle'), panel = $('panel'), search = $('search'), list = $('rows'), status = $('status');
-  status.dataset.protocol='native-edge-v26';
-  try{status.dataset.version=globalThis.chrome?.runtime?.getManifest()?.version_name||'1.14.26';}catch{status.dataset.version='1.14.26';}
+  status.dataset.protocol='native-speed-v27';
+  try{status.dataset.version=globalThis.chrome?.runtime?.getManifest()?.version_name||'1.14.27';}catch{status.dataset.version='1.14.27';}
   const more = $('more'), rail = $('rail'), thumb = $('thumb');
   const summaryBody = $('summary-body'), summaryText = $('summary-text');
   let hintDismissed = false, summaryFor = '', summaryListY = 0, lastSummaryWidth = -1;
@@ -344,7 +344,7 @@
   let processOnly = new Set();
   let protectedTarget = null, unavailableId = '', fetcher = null, locating = null, state = null, jumpState = null, renderKey = '', frame = 0;
   let markTimer = 0, marked = null;
-  let initAttempted=false;
+  let lastPageStarted=-Infinity;
   const theme = matchMedia('(prefers-color-scheme: dark)');
   function clearMark() {
     clearTimeout(markTimer);
@@ -581,7 +581,7 @@
     toggle.setAttribute('aria-expanded','true');
     render();
     search.focus({preventScroll: true});
-    void loadIndex().then(maybeInitializeHistory);
+    void loadIndex({preserveKnown:true});
   }
 
   function clearPreview() {
@@ -792,64 +792,80 @@
   // A single initial pass through the host's normal preceding-page loader.
   // It never requests a guessed offset, searches another chat, or reloads.
   // Each successful page must add exact directory IDs; no progress stops.
-  function maybeInitializeHistory(){if(state===null&&!panel.hidden&&!initAttempted&&!locating&&!protectionNeeded()&&nativePath())void initializeHistory();}
-  async function initializeHistory(initialTarget='') {
-    if(panel.hidden||locating||initAttempted||!index?.length||protectionNeeded()||!nativePath())return false;
-    const expectedIds=index.map(r=>r.id),from=currentPath;
-    const reading=[...dom.values()].filter(r=>{const b=scroller(r.anchor),g=r.anchor.getBoundingClientRect();return b&&owns(b,r.anchor)&&g.height>0&&g.bottom>viewportTop(b)&&g.top<Math.min(innerHeight,viewportTop(b)+b.clientHeight);});
+  // The directory index and native rendered history are separate. Opening
+  // the directory must never trigger history scans or move the conversation.
+  // An unloaded selection requests only enough native pages to reach its ID.
+  async function initializeHistory(initialTarget) {
+    if(panel.hidden||locating||!index?.length||protectionNeeded()||!nativePath()||!initialTarget)return false;
+    const expectedIds=Array.from(new Set(rows().map(r=>r.id))),from=currentPath;
+    if(!expectedIds.includes(initialTarget))return false;
+    const reading=[...readDom().values()].filter(r=>{const b=scroller(r.anchor),g=r.anchor.getBoundingClientRect();return b&&owns(b,r.anchor)&&g.height>0&&g.bottom>viewportTop(b)&&g.top<Math.min(innerHeight,viewportTop(b)+b.clientHeight);});
     const anchor=reading.sort((a,b)=>Math.abs(a.anchor.getBoundingClientRect().top)-Math.abs(b.anchor.getBoundingClientRect().top))[0];
     if(!anchor)return false;
     const anchorBox=scroller(anchor.anchor),anchorOffset=anchor.anchor.getBoundingClientRect().top-viewportTop(anchorBox);
-    const job=locating={id:anchor.id,role:anchor.role,path:from,token:crypto.randomUUID(),controller:new AbortController(),mode:'native-host',kind:'initialize',pending:initialTarget};
+    const job=locating={id:initialTarget,path:from,token:crypto.randomUUID(),controller:new AbortController(),mode:'native-host',kind:'initialize',pending:initialTarget};
     document.documentElement.setAttribute(requestAttr,job.token);
     const awake=()=>locating===job&&!job.controller.signal.aborted&&!panel.hidden&&sameConversation(from,path())&&!protectionNeeded();
-    const bridge=(operation,inspectOnly=true)=>globalThis.PageCraftNativeRelay?.relay({document,window,conversationId:route()?.id,messageId:anchor.id,requestId:job.token,inspectOnly,operation,expectedIds,signal:job.controller.signal})||Promise.resolve({code:'unsupported'});
+    const bridge=(operation,id,inspectOnly=true)=>globalThis.PageCraftNativeRelay?.relay({document,window,conversationId:route()?.id,messageId:id,requestId:job.token,inspectOnly,operation,expectedIds,stopAtTarget:true,signal:job.controller.signal})||Promise.resolve({code:'unsupported'});
     const pause=ms=>new Promise(r=>setTimeout(r,ms));
     let outcome='unavailable',result;
     const showProgress=()=>{jumpState=()=>t('side.outline.initializing',result?.covered||0,expectedIds.length);render();if(job.cover)job.cover.textContent=jumpState();};
-    try{
-      result=await bridge('coverage');if(!awake())return false;
-      initAttempted=true;
-      if(result?.code==='complete'){outcome='ready';return true;}
-      if(result?.code!=='partial')return false;
-      // A fixed, non-layout-affecting cover prevents seeing the host's
-      // repeated movement while pages materialize. The directory remains
-      // visible and its stop button works. Never mask an active editor.
+    try {
+      let requested=job.pending;
+      result=await bridge('coverage',requested);if(!awake())return false;
+      if(result?.targetReady&&job.pending===requested){outcome='ready';return true;}
+      if(!['partial','complete'].includes(result?.code))return false;
       const rect=anchorBox.getBoundingClientRect(),cover=job.cover=document.createElement('div');
       cover.dataset.archiveOwned='outline-history-initializing';
       Object.assign(cover.style,{position:'fixed',zIndex:'2147483599',left:Math.max(0,rect.left)+'px',top:Math.max(0,rect.top)+'px',width:Math.min(innerWidth,rect.width)+'px',height:Math.min(innerHeight,rect.height)+'px',background:host.classList.contains('dark')?'#212121':'#fff',color:host.classList.contains('dark')?'#eee':'#333',font:'14px system-ui,sans-serif',display:'grid',placeItems:'center',pointerEvents:'none'});
       document.documentElement.append(cover);showProgress();
       const deadline=performance.now()+240000;
       for(let i=0;i<40&&awake()&&performance.now()<deadline;i++){
-        if(result.code==='complete')break;
-        const before=result.covered,begin=performance.now();
-        result=await bridge('page',false);if(!awake())return false;
+        // A second selection while a native request is in flight supersedes
+        // only the destination. Keep exactly one paging operation in flight.
+        if(requested!==job.pending){
+          requested=job.pending;result=await bridge('coverage',requested);if(!awake())return false;
+        }
+        if(result?.targetReady){outcome='ready';break;}
+        if(result?.code!=='partial')break;
+        // Do not increase the network cadence: keep the previous 5s floor
+        // across cancellations, retries, and different selections.
+        const remaining=5000-(performance.now()-lastPageStarted);
+        if(remaining>0)await pause(remaining);
+        if(!awake())return false;
+        if(requested!==job.pending){requested=job.pending;result=await bridge('coverage',requested);if(!awake())return false;if(result?.targetReady){outcome='ready';break;}if(result?.code!=='partial')break;}
+        const before=result.covered;lastPageStarted=performance.now();
+        result=await bridge('page',requested,false);if(!awake())return false;
         status.dataset.initStepReason=result?.reason||result?.code||'unknown';
         status.dataset.initCovered=String(result?.covered??before);
-        if(!['partial','complete'].includes(result?.code)||result.covered<=before)break;
-        showProgress();if(result.code!=='complete')await pause(Math.max(1500,5000-(performance.now()-begin)));
+        if(!['partial','complete'].includes(result?.code))break;
+        if(result.targetReady&&requested===job.pending){outcome='ready';showProgress();break;}
+        if(result.covered<=before&&requested===job.pending)break;
+        showProgress();
       }
       if(!awake())return false;
-      // Return to the original exact reading anchor before removing cover.
-      // A selection during loading is queued and supersedes the restore.
-      if(!job.pending){
-        const r=await bridge('locate',false);if(!awake())return false;
+      if(outcome!=='ready'){
+        // If no exact target was loaded, restore the original reading anchor
+        // before reporting a bounded failure, never claim a wrong message.
+        const r=await bridge('locate',anchor.id,false);if(!awake())return false;
         if(r?.code==='dispatched'){
           const end=performance.now()+5000;while(awake()&&performance.now()<end){const node=target(anchor.id,anchor.role),box=node&&scroller(node);if(box&&owns(box,node)){const delta=node.getBoundingClientRect().top-viewportTop(box)-anchorOffset;if(Math.abs(delta)>2)teleport(box,position(box)+delta);break;}await pause(150);}
         }
       }
-      outcome=result?.code==='complete'?'ready':'unavailable';return outcome==='ready';
-    }finally{
+      return outcome==='ready';
+    } finally {
       if(locating===job){
-        const pending=job.pending,transfer=pending&&outcome==='ready'&&!panel.hidden?job.cover:null;
+        const pending=job.pending,transfer=outcome==='ready'&&!panel.hidden?job.cover:null;
         if(transfer)job.cover=null;
-        stopJump();jumpState=outcome==='ready'?null:()=>t('side.outline.initializationFailed');status.dataset.initialization=outcome;render();
-        if(pending&&outcome==='ready'&&!panel.hidden)void jump(pending,false,transfer);
+        stopJump();jumpState=outcome==='ready'?null:()=>t('side.outline.initializationFailed');status.dataset.initialization=outcome;
+        if(outcome!=='ready'){unavailableId=pending;status.dataset.result='unavailable';status.dataset.seekReason='initialization-incomplete';}
+        render();
+        if(outcome==='ready'&&!panel.hidden)void jump(pending,false,transfer,true);
       }else job.cover?.remove();
     }
   }
-  // After one successful initialization use only the host's exact-ID jump.
-  async function jump(id,inNewTab=false,inheritedCover=null) {
+  // Retain one exact native-ID route; load older native pages only on demand.
+  async function jump(id,inNewTab=false,inheritedCover=null,afterHydration=false) {
     if(!sameConversation(path(),currentPath)){inheritedCover?.remove();return;}
     if(locating?.kind==='initialize'){locating.pending=id;inheritedCover?.remove();return;}
     if(locating?.id===id){inheritedCover?.remove();return;}
@@ -860,17 +876,26 @@
     selected='';
     const job=locating={id,role:row.role,path:currentPath,token:crypto.randomUUID(),controller:new AbortController(),mode:'native-host',cover:inheritedCover};
     document.documentElement.setAttribute(requestAttr,job.token);
-    jumpState=finding;status.dataset.motion='native-host';status.dataset.result='pending';render();
+    jumpState=finding;status.dataset.motion='native-host';status.dataset.result='pending';delete status.dataset.fastReason;render();
     const active=()=>locating===job&&!job.controller.signal.aborted&&!panel.hidden&&sameConversation(path(),job.path);
     const wait=delay=>new Promise(resolve=>setTimeout(resolve,delay));
     const bridge=(inspectOnly,operation='locate')=>globalThis.PageCraftNativeRelay?.relay({document,window,conversationId:route()?.id,messageId:id,requestId:job.token,inspectOnly,operation,signal:job.controller.signal})||Promise.resolve({code:'unsupported',reason:'relay-unavailable'});
     const fail=reason=>{status.dataset.seekReason=reason;settleResult(job,reason==='cancelled'?'cancelled':'unavailable');};
+    // The metadata index can arrive before GPT mounts its first live row.
+    // Wait for native render readiness, never reload or issue more history
+    // requests while waiting. Only read-only preflight is repeated.
     let response=await bridge(true);if(!active())return;
+    const transient=new Set(['no-visible-host-scope','no-unique-list','ambiguous-host-scope']);
+    const hostDeadline=performance.now()+12000;
+    while(response?.code==='unsupported'&&transient.has(response.reason)&&active()&&performance.now()<hostDeadline){
+      await wait(350);if(!active())return;
+      response=await bridge(true);if(!active())return;
+    }
     if(response?.code==='needs-hydration'){
       if(protectionNeeded()){fail('protected-cold');return;}
       // A click that precedes the initial index/coverage pass may start it.
       // Once attempted, never silently repage on each click.
-      stopJump();if(!initAttempted){await initializeHistory(id);return;}
+      stopJump();if(!afterHydration){const started=await initializeHistory(id);if(started||locating||panel.hidden||!sameConversation(path(),job.path))return;}
       unavailableId=id;jumpState=()=>t('side.outline.initializationFailed');status.dataset.result='unavailable';status.dataset.seekReason='initialization-incomplete';render();return;
     }
     if(response?.code!=='ready'){fail(response?.reason||response?.code||'host-unavailable');return;}
@@ -878,6 +903,12 @@
     // geometry changes until the exact body has settled. The directory and
     // its cancel control stay accessible. No screenshot or alternate page.
     const mounted=target(id,row.role);
+    const mountedBox=mounted&&scroller(mounted);
+    if(!afterHydration&&mounted&&mountedBox?.isConnected&&owns(mountedBox,mounted)&&messageOnScreen(mounted,mountedBox)){
+      // Already at the exact native message: no scroll operation or future
+      // layout correction is introduced by this click.
+      highlight(mounted);status.dataset.seekReason='already-visible';settleResult(job,'stable');return;
+    }
     const reading=mounted||[...readDom().values()].map(r=>r.anchor).find(n=>{
       const b=scroller(n),r=n.getBoundingClientRect();
       return b&&owns(b,n)&&r.bottom>viewportTop(b)&&r.top<viewportTop(b)+b.clientHeight;
@@ -900,8 +931,35 @@
     // transaction, not an attempt to suppress or fake native geometry.
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     if(!active())return;
-    const deadline=performance.now()+26000,quietMs=4500;
-    let prior=null,since=0,attempts=0,alignments=0,lastMove=0,missingSince=0,lastExactMove=0;
+    const deadline=performance.now()+26000,quietMs=4500,fastQuietMs=1500;
+    let prior=null,since=0,attempts=0,alignments=0,lastMove=0,missingSince=0,lastExactMove=0,measureAttempt=-1;
+    // Real DOM mutations and resize events also reset the short stability
+    // window; static SVG toolbar icons must not be mistaken for loading
+    // content. The normal conservative window remains for rich live widgets,
+    // active media, huge replies, and any unverified/adjusted geometry.
+    let observedNode=null,observedAt=performance.now(),targetChanges=null,targetSizes=null;
+    const stopObserving=()=>{targetChanges?.disconnect();targetSizes?.disconnect();};
+    job.controller.signal.addEventListener('abort',stopObserving,{once:true});
+    const observeTarget=(node,box)=>{
+      if(node===observedNode)return;
+      stopObserving();observedNode=node;observedAt=performance.now();
+      targetChanges=new MutationObserver(()=>{observedAt=performance.now();});
+      targetChanges.observe(node,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['src','width','height','style','aria-busy']});
+      targetSizes=new ResizeObserver(()=>{observedAt=performance.now();});
+      targetSizes.observe(node);targetSizes.observe(box);
+    };
+    const fastBlock=node=>{
+      if(afterHydration)return 'hydrated-target';
+      if(job.adjusted||attempts!==1)return 'corrected-target';
+      if(document.fonts?.status==='loading')return 'loading-fonts';
+      if(node.getBoundingClientRect().height>root.clientHeight*3)return 'very-long-body';
+      if(root.querySelector('[aria-busy="true"],[data-talvt-turn-state="in_progress"]'))return 'busy-content';
+      if(Array.from(root.querySelectorAll('img')).some(img=>!img.complete))return 'loading-image';
+      if(Array.from(root.querySelectorAll('video')).some(v=>v.readyState<2))return 'loading-video';
+      if(node.querySelector('iframe,canvas,[data-oai-writing-block-surface]'))return 'dynamic-widget';
+      if(Array.from(node.querySelectorAll('svg')).some(svg=>{const r=svg.getBoundingClientRect();return r.width>=120&&r.height>=80;}))return 'large-graphic';
+      return '';
+    };
     async function dispatch(){
       attempts++;lastMove=performance.now();prior=null;since=0;
       const r=await bridge(false);
@@ -914,15 +972,34 @@
       if(node&&box?.isConnected&&owns(box,node)){
         missingSince=0;
         if(messageOnScreen(node,box)){
+          observeTarget(node,box);
           const r=node.getBoundingClientRect(),g=[r.top,r.height,position(box),box.scrollHeight,box.clientHeight];
           if(!prior||prior.node!==node||prior.box!==box||g.some((v,i)=>Math.abs(v-prior.g[i])>2)){
             since=now;prior={node,box,g};
+          }
+          if(now-since>=fastQuietMs&&now-observedAt>=fastQuietMs&&measureAttempt!==since){
+            measureAttempt=since;
+            const blocked=fastBlock(node);status.dataset.fastReason=blocked||'measuring';
+            if(!blocked){
+            const proof=await bridge(true,'measure');if(!active())return;
+            status.dataset.fastReason=proof?.reason||proof?.code||'no-proof';
+            const current=target(id,row.role),nextBox=current&&scroller(current);
+            if(proof?.code==='measured'&&current===node&&nextBox===box&&messageOnScreen(current,box)&&!fastBlock(current)&&performance.now()-observedAt>=fastQuietMs){
+              const nextR=current.getBoundingClientRect(),next=[nextR.top,nextR.height,position(box),box.scrollHeight,box.clientHeight];
+              if(next.every((v,i)=>Math.abs(v-g[i])<=2)){
+                highlight(current);status.dataset.seekReason='host-measured-stable';settleResult(job,'stable');return;
+              }
+            }
+            // The async measurement may cross a host layout transition.
+            // Take a fresh exact-body sample before any slower fallback.
+            continue;
+            }
           }
           if(now-since>=quietMs){
             highlight(node);status.dataset.seekReason='host-exact-stable';settleResult(job,'stable');return;
           }
         }else{
-          prior=null;since=0;
+          prior=null;since=0;stopObserving();observedNode=null;
           // Correct only using the exact, currently materialized body.
           // Never extrapolate through unknown rows or cache stale pixels.
           if(now-lastExactMove>=900&&now-lastMove>=250){const aim=center(node,box);if(Math.abs(aim-position(box))>2){
@@ -930,7 +1007,7 @@
           }}
         }
       }else{
-        prior=null;since=0;
+        prior=null;since=0;stopObserving();observedNode=null;
         if(!missingSince)missingSince=now;
         // A late native height measurement can recycle a correctly landed
         // row. Reacquire the SAME key, sequentially and with bounded attempts,
@@ -1087,7 +1164,7 @@
   };
   $('refresh').onclick = () => {
     closeSummary(false);
-    stopJump(); clearPreview(); refreshDom(); jumpState = null; initAttempted=false; void loadIndex().then(maybeInitializeHistory);
+    stopJump(); clearPreview(); refreshDom(); jumpState = null; void loadIndex({preserveKnown:true});
   };
   search.oninput = render;
   $('filters').onclick = event => {
@@ -1172,7 +1249,7 @@
       close();
       clearMark();
       currentPath = path();
-      initAttempted=false; index = null; processOnly.clear(); dom.clear(); selected = ''; filter = 'all'; search.value = ''; state = null;
+      lastPageStarted=-Infinity; index = null; processOnly.clear(); dom.clear(); selected = ''; filter = 'all'; search.value = ''; state = null;
       list.replaceChildren(); renderKey = '';
     }
     const editor = document.querySelector('[data-archive-owned="editor-workbench"][data-mode]');

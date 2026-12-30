@@ -98,6 +98,38 @@ test('native history top is correct for a reverse-direction scroll root',async()
 test('new bridge does not accept a stale earlier protocol listener after same-document upgrade',async()=>{
  const f=fixture([e('a','u1'),e('b','a9')]);try{
   let stale=0;f.win.__pagecraftNativeHostBridge25=true;f.doc.addEventListener('pagecraft:native-host-request',()=>stale++);
-  const {relay}=require('../extension/outline-native-relay.js');const result=await relay({document:f.doc,window:f.win,conversationId:'test-chat',messageId:'a9',requestId:'ticket',inspectOnly:true});assert.equal(result.code,'ready');assert.equal(stale,0);assert.equal(f.calls.length,0);assert.equal(f.win.__pagecraftNativeHostBridge26Edge,true);
+  const {relay}=require('../extension/outline-native-relay.js');const result=await relay({document:f.doc,window:f.win,conversationId:'test-chat',messageId:'a9',requestId:'ticket',inspectOnly:true});assert.equal(result.code,'ready');assert.equal(stale,0);assert.equal(f.calls.length,0);assert.equal(f.win.__pagecraftNativeHostBridge27Speed,true);
  }finally{f.win.close()}
 });
+
+ test('stop-at-target never loads additional earlier pages once a unique requested id is covered',async()=>{
+  const f=fixture([e('c','u9','a9')]);try{
+    const opts={operation:'page',stopAtTarget:true,expectedIds:['u1','a1','u5','a5','u9','a9']};
+    let calls=0;
+    f.api.scrollToKey=async()=>{calls++;f.component.memoizedProps.entries=[e('b','u5','a5'),e('c','u9','a9')];};
+    const before=await f.run('u9',opts);assert.equal(before.targetReady,true);assert.equal(before.covered,2);assert.equal(calls,0);
+    const partial=await f.run('u5',opts);assert.equal(partial.targetReady,true);assert.equal(partial.code,'partial');assert.equal(partial.covered,4);assert.equal(calls,1);
+    const already=await f.run('a5',opts);assert.equal(already.targetReady,true);assert.equal(calls,1);
+  }finally{f.win.close();}
+ });
+ test('measure is read-only and rejects unmeasured target or disagreeing native row geometry',async()=>{
+ const f=fixture([e('a','u1'),e('b','a1'),e('c','u9')]);
+ try{
+  const box=f.doc.querySelector('main'),one=f.doc.querySelector('article'),two=one.cloneNode(true);
+  two.__reactFiber$mock=f.component;two.firstElementChild.setAttribute('data-chatgpt-search-message-ids','a1');box.append(two);
+  box.style.overflowY='auto';box.style.scrollPaddingTop='80px';
+  Object.defineProperties(box,{scrollHeight:{value:3000},clientHeight:{value:700},scrollTop:{value:900,writable:true},clientTop:{value:0}});
+  box.getBoundingClientRect=()=>({top:0,height:700});
+  one.getBoundingClientRect=()=>({top:-300,height:500});
+  two.getBoundingClientRect=()=>({top:212,height:800});
+  f.api.getRowElement=k=>({a:one,b:two})[k];
+  f.api.getEntryGeometry=k=>({a:{startPx:600,endPx:1100},b:{startPx:1112,endPx:1912},c:{startPx:1924,endPx:2200}})[k];
+  box.scrollTo=()=>{throw Error('measure must not move')};
+  assert.equal((await f.run('a1',{operation:'measure',inspectOnly:true})).code,'measured');
+  assert.equal((await f.run('u9',{operation:'measure',inspectOnly:true})).code,'unsupported');
+  assert.equal((await f.run('a1',{operation:'measure',inspectOnly:false})).code,'unsupported');
+  two.getBoundingClientRect=()=>({top:250,height:800});
+  assert.equal((await f.run('a1',{operation:'measure',inspectOnly:true})).code,'unsupported');
+  assert.equal(f.calls.length,0);
+ }finally{f.win.close();}
+ });

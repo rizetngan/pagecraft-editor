@@ -2,7 +2,7 @@
  * already-loaded virtual list is queried. No history/API fetches, module
  * downloads, token access or global app state writes. This function is
  * self-contained because scripting.executeScript serializes it into MAIN. */
-async function pagecraftNativeLocate({conversationId, messageId, requestId, inspectOnly=false, timeoutMs=9000, operation="locate", expectedIds=[]}) {
+async function pagecraftNativeLocate({conversationId, messageId, requestId, inspectOnly=false, timeoutMs=9000, operation="locate", expectedIds=[], stopAtTarget=false}) {
   const owner='data-pagecraft-outline-request';
   const route=()=>location.pathname.match(/^\/(?:g\/[\w-]+\/)?c\/([\w-]+)\/?$/)?.[1];
   const valid=x=>typeof x==='string'&&/^[\w-]{1,128}$/.test(x);
@@ -71,8 +71,8 @@ async function pagecraftNativeLocate({conversationId, messageId, requestId, insp
   if(operation==='coverage'||operation==='page'){
     if(!Array.isArray(expectedIds)||expectedIds.length<1||expectedIds.length>2000||!expectedIds.every(valid)||new Set(expectedIds).size!==expectedIds.length)return {code:'unsupported',reason:'invalid-index'};
     const coverage=l=>{const ids=new Set(l.entries.flatMap(e=>e?.turn?.messageIds||[]));return expectedIds.filter(id=>ids.has(id)).length;};
-    const snapshot=l=>({code:coverage(l)===expectedIds.length?'complete':'partial',covered:coverage(l),entries:l.entries.length});
-    const before=snapshot(list);if(operation==='coverage'||before.code==='complete')return before;
+    const snapshot=l=>{const covered=coverage(l),targetReady=l.entries.filter(e=>e?.turn?.messageIds?.includes(messageId)).length===1;return {code:covered===expectedIds.length?'complete':'partial',covered,entries:l.entries.length,targetReady};};
+    const before=snapshot(list);if(operation==='coverage'||before.code==='complete'||(stopAtTarget&&before.targetReady))return before;
     const key=list.entries[0]?.turnKey;if(!valid(key))return {code:'unsupported',reason:'invalid-first-key'};
     // The host's earlier-history sentinel is located *before* the virtual
     // turns and observed against the native scroll container. Aligning the
@@ -118,16 +118,17 @@ async function pagecraftNativeLocate({conversationId, messageId, requestId, insp
   const matches=list.entries.filter(e=>Array.isArray(e?.turn?.messageIds)&&e.turn.messageIds.includes(messageId));
   if(!matches.length)return {code:'needs-hydration',entries:list.entries.length};
   if(matches.length!==1||typeof matches[0].turnKey!=='string'||!matches[0].turnKey)return {code:'unsupported',reason:'ambiguous-key'};
-  if(inspectOnly)return {code:'ready',entries:list.entries.length};
+  if(inspectOnly&&operation!=='measure')return {code:'ready',entries:list.entries.length};
   if(!active())return {code:'cancelled'};
-  if(operation==='align'){
+  if(operation==='align'||operation==='measure'){
+    if(operation==='measure'&&!inspectOnly)return {code:'unsupported',reason:'measure-read-only'};
     // A mounted neighbor's true geometry and the host's current key geometry
     // must agree on one scroll-coordinate mapping. Do not use a cached
     // estimated offset, an arbitrary neighbor index, or an unverified root.
     if(typeof list.api.getEntryGeometry!=='function')return {code:'unsupported',reason:'native-geometry-unavailable'};
     const target=list.api.getEntryGeometry(matches[0].turnKey);
     if(!Number.isFinite(target?.startPx)||!Number.isFinite(target?.endPx)||target.endPx<=target.startPx)return {code:'unsupported',reason:'invalid-key-geometry'};
-    let root=null,offsets=[];
+    let root=null,offsets=[],targetMeasured=false;
     for(const e of list.entries){
       const row=list.api.getRowElement(e.turnKey),g=list.api.getEntryGeometry(e.turnKey);
       if(!row?.isConnected||!Number.isFinite(g?.startPx)||!Number.isFinite(g?.endPx))continue;
@@ -140,9 +141,11 @@ async function pagecraftNativeLocate({conversationId, messageId, requestId, insp
       root=box;
       const extent=Math.max(0,box.scrollHeight-box.clientHeight),reverse=getComputedStyle(box).flexDirection==='column-reverse';
       offsets.push(r.top-box.getBoundingClientRect().top-box.clientTop+box.scrollTop+(reverse?extent:0)-g.startPx);
+      if(e.turnKey===matches[0].turnKey&&(exact(row)||Array.from(row.querySelectorAll(selector)).some(exact)))targetMeasured=true;
     }
     if(!root?.isConnected||offsets.length<2||Math.max(...offsets)-Math.min(...offsets)>3)return {code:'unsupported',reason:'uncalibrated-geometry'};
     if(!active())return {code:'cancelled'};
+    if(operation==='measure')return targetMeasured?{code:'measured',reason:'exact-native-geometry'}:{code:'unsupported',reason:'target-not-measured'};
     const extent=Math.max(0,root.scrollHeight-root.clientHeight),reverse=getComputedStyle(root).flexDirection==='column-reverse';
     const padding=parseFloat(getComputedStyle(root).scrollPaddingTop)||0;
     const aim=Math.max(0,Math.min(extent,target.startPx+offsets[0]-padding));
@@ -189,13 +192,13 @@ if(typeof module==='object'&&module.exports)module.exports={pagecraftNativeLocat
 /* Normal Chrome MV3 declarative MAIN-world entry point. The page only gets
  * a narrow navigation relay; no extension API, storage, credentials or content
  * are shared through it. The isolated outline independently verifies landing. */
-if(typeof document==='object'&&typeof window==='object'&&!globalThis.__pagecraftNativeHostBridge26Edge){
-  globalThis.__pagecraftNativeHostBridge26Edge=true;
-  document.addEventListener('pagecraft:native-host-request-v26edge',async event=>{
+if(typeof document==='object'&&typeof window==='object'&&!globalThis.__pagecraftNativeHostBridge27Speed){
+  globalThis.__pagecraftNativeHostBridge27Speed=true;
+  document.addEventListener('pagecraft:native-host-request-v27speed',async event=>{
     let data;try{data=JSON.parse(event.detail);}catch{return;}
     if(!data||typeof data.requestId!=='string'||document.documentElement.getAttribute('data-pagecraft-outline-request')!==data.requestId)return;
     let result;try{result=await pagecraftNativeLocate(data);}catch{result={code:'failed'};}
-    const safe={code:result.code,reason:result.reason,entries:result.entries,covered:result.covered};
-    document.dispatchEvent(new CustomEvent('pagecraft:native-host-result-v26edge',{detail:JSON.stringify({requestId:data.requestId,callId:data.callId,result:safe})}));
+    const safe={code:result.code,reason:result.reason,entries:result.entries,covered:result.covered,targetReady:result.targetReady};
+    document.dispatchEvent(new CustomEvent('pagecraft:native-host-result-v27speed',{detail:JSON.stringify({requestId:data.requestId,callId:data.callId,result:safe})}));
   });
 }

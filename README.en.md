@@ -21,11 +21,11 @@
 
 - **ChatGPT conversation outline:** Search this conversation or filter prompts and replies. Select an entry to reveal and highlight the original message once its position is stable, without opening the editor.
 
-## Conversation outline: usage notes (1.14.25+)
+## Conversation outline: usage notes (1.14.27+)
 
 1. Open the conversation outline on the right in a regular ChatGPT conversation or a project conversation.
-2. A newly opened long conversation prepares its history once, with visible progress. Preparation can take tens of seconds to several minutes; it is not repeated before every jump in the same document.
-3. Select a prompt or reply. The conversation area briefly shows a locating state; the actual message is revealed only after its position is stable. In tests of long conversations containing 90–243 directory entries, measured reveal times after preparation were about **5–10 seconds**. Extremely long replies or page remeasurement may take longer; this is not an instant-jump or speed guarantee.
+2. The outline index is shown independently of the native message history. A loaded target can be located directly; an unloaded target loads only the older native pages needed to reach its exact message. Previously loaded history is reused in the same document. Very old unloaded messages can still take tens of seconds or several minutes.
+3. Select a prompt or reply. An exact message already visible is highlighted directly; other messages are revealed after native geometry, identity and layout stability checks. Eligible measured targets can be located in about two seconds. Very long replies, dynamic content, corrected positions and newly loaded history retain a more conservative stability check. Actual time depends on ChatGPT rendering and network; unloaded targets are not guaranteed to be instant.
 4. Use Stop, close the outline, or choose a different entry to interrupt positioning. Save active edits and finish generation before preparing older history; your composer draft is not overwritten.
 5. ChatGPT UI changes, network delays, or a target that cannot be verified may prevent a jump. The extension stops rather than scrolling indefinitely. Reopen or refresh the outline when safe to retry. Shared links and other nonstandard pages may have limited support.
 

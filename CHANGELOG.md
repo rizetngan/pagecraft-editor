@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.14.27 · Faster conversation outline navigation
+
+- Show the conversation index without preloading the complete native history. Load older pages only until the exact selected message is available; preserve sequential request pacing and reuse the loaded history in the current document.
+- Wait for the live native list when the metadata index arrives before ChatGPT has mounted message rows.
+- Highlight an already visible exact message without an unnecessary native jump. For eligible targets, use measured native geometry and target mutation/resize observation to verify a shorter stability window; retain conservative validation for dynamic, long, corrected or newly loaded content.
+- Preserve the original conversation, editor/export features, draft protection and existing extension permissions. No mirror reader or additional dependencies.
+- Verified in two real conversations with 198 and 243 entries: 20/20 exact original-message jumps, including distant and initially unloaded targets; no observed post-reveal displacement during 5-second checks. Complete indexes appeared in 5.3 and 6.9 seconds without whole-history preparation; six eligible loaded jumps took 1.6–3.0 seconds, other loaded jumps took about 4.7–7.7 seconds. Very old unloaded targets still depend on native pagination (74–108 seconds in these tests).
+- Automated regression: 344 passed, 0 failed, 65 skipped due to optional fixtures/browser dependencies.
+
 ## 1.14.26 · Repair navigation initialization after install or update
 
 - Inject the MAIN-world navigation bridge before the isolated UI in already-open ChatGPT tabs when the extension is installed or updated.
