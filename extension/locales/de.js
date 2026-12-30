@@ -14,6 +14,8 @@
   'side.outline.loading': "Ältere Nachrichten werden geladen…",
   'side.outline.partial': "Nur von ChatGPT geladene Nachrichten werden angezeigt.",
   'side.outline.refresh': "Übersicht aktualisieren",
+  'side.outline.initializing': "Verlauf wird vorbereitet {0}/{1}…",
+  'side.outline.initializationFailed': "Der Verlauf wurde nicht vollständig geladen. Aktualisiere die Übersicht, um es erneut zu versuchen.",
   'side.outline.finding': "Nachricht wird gesucht…",
   'side.outline.failed': "Diese Nachricht wurde in der aktuellen Ansicht nicht gefunden.",
   'side.outline.found': "Nachricht gefunden",

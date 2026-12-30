@@ -15,6 +15,8 @@
   'side.outline.loading': "Loading earlier messages…",
   'side.outline.partial': "Only messages currently loaded by ChatGPT are shown.",
   'side.outline.refresh': "Refresh outline",
+  'side.outline.initializing': 'Preparing conversation history {0}/{1}…',
+  'side.outline.initializationFailed': 'History could not finish loading. Use Refresh outline to retry.',
   'side.outline.finding': "Locating message…",
   'side.outline.failed': "This message could not be located in the current view.",
   'side.outline.found': "Located",

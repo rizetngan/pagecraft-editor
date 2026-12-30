@@ -14,6 +14,8 @@
   'side.outline.loading': "Carregando mensagens anteriores…",
   'side.outline.partial': "Apenas mensagens já carregadas pelo ChatGPT são exibidas.",
   'side.outline.refresh': "Atualizar índice",
+  'side.outline.initializing': "Preparando histórico {0}/{1}…",
+  'side.outline.initializationFailed': "Não foi possível carregar todo o histórico. Atualize o índice para tentar novamente.",
   'side.outline.finding': "Localizando mensagem…",
   'side.outline.failed': "Não foi possível localizar esta mensagem na tela atual.",
   'side.outline.found': "Mensagem localizada",

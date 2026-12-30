@@ -13,6 +13,10 @@
   const excluded = '[hidden],[inert],[aria-hidden="true"],[data-archive-owned]';
   const text = value => String(value ?? '').replace(/\s+/g, ' ').trim();
   const path = () => location.pathname;
+  // Project chat URLs may acquire or replace a display slug after hydration.
+  // Preserve the job only across aliases of the exact same conversation ID.
+  const routeKey = value => { const m=String(value||'').match(/^\/(?:g\/[\w-]+\/)?(c|share)\/([\w-]+)\/?$/);return m?m[1]+':'+m[2]:''; };
+  const sameConversation = (a,b) => {const key=routeKey(a);return !!key&&key===routeKey(b);};
   const route = () => {
     const m = path().match(/\/(c|share)\/([\w-]+)\/?$/);
     return m ? { id: m[2], share: m[1] === 'share' } : null;
@@ -55,11 +59,29 @@
     // A toolbar icon, empty placeholder, or another message's media is not.
     const isUserUnit = node => [node.getAttribute('data-chatgpt-search-unit-key'),
       node.getAttribute('data-content-search-unit-key')].some(key=>key?.endsWith(':user'));
+    const realMedia = node => visible(node)&&scoped(node)&&
+      !node.closest('[data-markdown-copy=exclude],[role=toolbar]')&&
+      node.getBoundingClientRect().width>8&&node.getBoundingClientRect().height>8;
+    // A document-only or other non-image attachment is a real user message
+    // too. Require the unique explicit user unit above, a visible native
+    // resource card (or explicit attachment identity), and visible file
+    // metadata. Never promote ordinary action buttons, empty upload
+    // placeholders or content from a neighboring assistant response.
+    const realAttachment = node => {
+      if(!realMedia(node))return false;
+      const rect=node.getBoundingClientRect();
+      if(rect.width<24||rect.height<24)return false;
+      const nativeCard=node.tagName==='BUTTON'&&node.classList.contains('peer/resource-card')&&
+        node.getAttribute('aria-busy')==='false'&&!!text(node.getAttribute('aria-label'));
+      if(nativeCard)return [...(node.parentElement?.children||[])].some(meta=>
+        meta!==node&&realMedia(meta)&&!!text(meta.innerText));
+      const identity=node.getAttribute('data-file-id')||node.getAttribute('data-attachment-id');
+      return !!identity&&!!text(node.innerText||node.getAttribute('aria-label'));
+    };
     if (!candidates.length && isUserUnit(el) &&
-        [...el.querySelectorAll('img,video,audio')].some(media=>visible(media)&&scoped(media)&&
-          !media.closest('[data-markdown-copy=exclude],[role=toolbar]')&&
-          (media.tagName!=='IMG'||media.getAttribute('aria-hidden')!=='true')&&
-          media.getBoundingClientRect().width>8&&media.getBoundingClientRect().height>8)) {
+        ([...el.querySelectorAll('img,video,audio')].some(media=>realMedia(media)&&
+          (media.tagName!=='IMG'||media.getAttribute('aria-hidden')!=='true')) ||
+         [...el.querySelectorAll('button[aria-label][aria-busy],[data-file-id],[data-attachment-id]')].some(realAttachment))) {
       candidates.push(el);
     }
     const roles = new Set();
@@ -320,6 +342,7 @@
   let processOnly = new Set();
   let protectedTarget = null, unavailableId = '', fetcher = null, locating = null, state = null, jumpState = null, renderKey = '', frame = 0;
   let markTimer = 0, marked = null;
+  let initAttempted=false;
   const theme = matchMedia('(prefers-color-scheme: dark)');
   function clearMark() {
     clearTimeout(markTimer);
@@ -410,7 +433,7 @@
   function updateStatus() {
     const message = (jumpState || state)?.() || '';
     $('progress').hidden = !message;
-    $('stop').hidden = !locating || jumpState !== finding;
+    $('stop').hidden = !locating || (jumpState !== finding && locating.kind!=='initialize');
     $('open-protected').hidden = !protectedTarget || !!locating;
     $('see-preview').hidden = !unavailableId || !index?.some(row => row.id === unavailableId && row.body);
     if (status.textContent !== message) status.textContent = message;
@@ -477,7 +500,7 @@
   function refreshDom() {
     const fresh = readDom();
     // Never carry messages from a previous conversation across SPA navigation.
-    if (path() === currentPath) dom = fresh;
+    if (sameConversation(path(),currentPath)) dom = fresh;
   }
   function nonAnswerRecordIds(raw) {
     // The exporter may include public activity/recap text as Markdown.
@@ -493,7 +516,13 @@
     for (const page of raw?.pages??[]) for (const entry of page?.messages??[]) consider(entry?.message??entry);
     return result;
   }
-  async function loadIndex() {
+  // A native document load may expose only the currently materialized
+  // turns or time out while fetching the full conversation. Keep the
+  // same-chat directory metadata from the one-shot handoff until a new
+  // complete index can replace it; never persist full message bodies.
+  async function loadIndex({preserveKnown=false}={}) {
+    const known=preserveKnown&&index?.length?index:null;
+    let complete=false;
     fetcher?.abort();
     const where = route(), api = globalThis.FastTextExporter;
     state = null;
@@ -505,23 +534,28 @@
     try {
       const data = await api.loadConversation({...where, leafId: [...dom.keys()].at(-1),
         fetch: window.fetch.bind(window), signal: controller.signal});
-      if (fetcher !== controller || from !== path() || controller.signal.aborted) return;
+      if (fetcher !== controller || !sameConversation(from,path()) || controller.signal.aborted) return;
       const seen = new Set();
       processOnly=nonAnswerRecordIds(data.raw);
-      index = data.messages.filter(row => normalizeRole(row.role) && row.id && !processOnly.has(row.id) && !seen.has(row.id) && seen.add(row.id))
+      const incoming = data.messages.filter(row => normalizeRole(row.role) && row.id && !processOnly.has(row.id) && !seen.has(row.id) && seen.add(row.id))
         .map(row => {
           const fullLabel = text(row.summary || row.md);
           return {id: row.id, role: row.role, label: fullLabel.slice(0,150), fullLabel, body: String(row.md || row.summary || '')};
         });
+      const knownIds=new Set((known||[]).map(row=>row.id));
+      if(known&&incoming.length<known.length&&incoming.every(row=>knownIds.has(row.id))){
+        const fresh=new Map(incoming.map(row=>[row.id,row]));
+        index=known.map(row=>fresh.get(row.id)||row);
+      }else{index=incoming;complete=true;}
     } catch {
       // The live page is still navigable if the existing conversation reader
       // fails. Do not disclose request details or show stale results.
-      if (fetcher === controller && from === path()) index = null;
+      if (fetcher === controller && sameConversation(from,path())) index = known||index||null;
     } finally {
       clearTimeout(timeout);
       if (fetcher === controller) {
         fetcher = null;
-        state = index ? null : partial;
+        state = complete ? null : partial;
         render();
       }
     }
@@ -538,14 +572,14 @@
     if (focus && !host.hidden) toggle.focus({preventScroll: true});
   }
   function open() {
-    if (path() !== currentPath) return;
+    if (!sameConversation(path(),currentPath)) return;
     refreshDom();
     hintDismissed = list.scrollTop > 1;
     panel.hidden = false;
     toggle.setAttribute('aria-expanded','true');
     render();
     search.focus({preventScroll: true});
-    void loadIndex();
+    void loadIndex().then(maybeInitializeHistory);
   }
 
   function clearPreview() {
@@ -563,7 +597,19 @@
     } catch {return Promise.resolve(null);}
   };
   const nativePath = () => /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/.test(path());
+  // Historical writing blocks render their saved answer in a live
+  // contenteditable textbox. Its text is not an unsent composer draft.
+  // Still preserve any native writing block the user actually edits during
+  // this document's lifetime, since navigating could interrupt autosave.
+  const writingSurface = '[data-oai-writing-block-surface]';
+  let nativeWritingEdited = false;
+  for (const event of ['beforeinput','input','compositionstart']) {
+    document.addEventListener(event,e=>{
+      if (e.isTrusted && e.target instanceof Element && e.target.closest(writingSurface)) nativeWritingEdited=true;
+    },true);
+  }
   function protectionNeeded() {
+    if(nativeWritingEdited) return true;
     // Read presence only: never copy, serialize, clear, submit or restore
     // a user's ChatGPT input. The alternative tab uses the exact same route.
     if(document.querySelector('[data-archive-owned="editor-workbench"],iframe[data-archive-owned="print"]')) return true;
@@ -572,7 +618,7 @@
     if([...document.querySelectorAll('[data-archive-owned="fast-text-ask"]')].some(visible))return true;
     if([...document.querySelectorAll('[data-testid="stop-button"],button[aria-label="Stop streaming"],button[aria-label="Stop generating"],button[aria-label="停止生成"],[data-talvt-turn-state="in_progress"]')].some(visible))return true;
     const inputs=[...document.querySelectorAll('#prompt-textarea,textarea[name="prompt-textarea"],[data-composer-markdown][contenteditable="true"],form[data-chatgpt-composer] [contenteditable="true"],[data-type="unified-composer"] [contenteditable="true"],[contenteditable="true"][role="textbox"]')]
-      .filter(e=>!e.closest('[data-archive-owned]')&&(visible(e)||e.matches('#prompt-textarea,textarea[name="prompt-textarea"]')));
+      .filter(e=>!e.closest('[data-archive-owned]')&&!e.closest(writingSurface)&&(visible(e)||e.matches('#prompt-textarea,textarea[name="prompt-textarea"]')));
     if(inputs.some(e=>String(e.value ?? e.textContent ?? '').replace(/[\u200B-\u200D\uFEFF]/g,'').trim()))return true;
     // Attachment-only drafts and an in-progress native edit are not text.
     if(inputs.some(e=>e.querySelector('img,video,audio,[data-file-id],[data-attachment-id]')))return true;
@@ -596,15 +642,19 @@
     if(!job)return;
     locating=null;
     job.controller.abort();
-    if(job.token&&!job.resumed)void sendDirect({type:'outline:direct-cancel',token:job.token});
+    job.cover?.remove();
+    if(job.mode==='native-host'&&document.documentElement.getAttribute(requestAttr)===job.token)document.documentElement.removeAttribute(requestAttr);
+    if(job.token&&!job.resumed&&job.mode!=='native-host')void sendDirect({type:'outline:direct-cancel',token:job.token});
   }
   function settleResult(job,result) {
     if(locating!==job)return;
     locating=null;
     job.controller.abort();
-    if(path()!==job.path)return;
-    status.dataset.motion='native-route';
-    status.dataset.native='direct';
+    job.cover?.remove();
+    if(job.mode==='native-host'&&document.documentElement.getAttribute(requestAttr)===job.token)document.documentElement.removeAttribute(requestAttr);
+    if(!sameConversation(path(),job.path))return;
+    status.dataset.motion=job.mode==='native-host'?'native-host':job.mode==='inpage'?'inpage-virtual':job.mode==='mounted'?'mounted-direct':'native-route';
+    status.dataset.native=job.mode==='native-host'?'host-list':job.mode==='inpage'?'none':job.mode==='mounted'?'mounted':'direct';
     status.dataset.result=result;
     status.dataset.recovered=String(!!job.adjusted);
     if(result==='stable'){selected=job.id;jumpState=found;}
@@ -613,49 +663,294 @@
     render();
   }
   function recordFor(job) {
-    return {path:job.path,id:job.id,role:job.role,token:job.token,filter,
-      query:search.value,listY:list.scrollTop};
+    // Only text already displayed in the outline, not complete messages,
+    // unsent input, full summaries or editor content. The worker stores this
+    // in its short-lived same-origin, same-conversation per-tab handoff.
+    const indexSnapshot=index?.map(({id,role,label})=>({id,role,label:text(label).slice(0,150)}));
+    return {path:path(),id:job.id,role:job.role,token:job.token,filter,
+      query:search.value,listY:list.scrollTop,indexSnapshot};
   }
-  async function jump(id,inNewTab=false) {
-    if(path()!==currentPath || locating?.id===id)return;
-    const row=rows().find(r=>r.id===id);
-    if(!row||!normalizeRole(row.role))return;
+  // A message that is already materialized has the same exact-ID proof
+  // as a restored native route. Navigate within the current document instead
+  // of reloading all of ChatGPT; this prevents avoidable page flashes.
+  function jumpMounted(job,node) {
+    const initialBox=scroller(node);
+    if(!initialBox?.isConnected||!owns(initialBox,node))return false;
+    job.mode='mounted';
+    status.dataset.motion='mounted-direct';
+    const aim=center(node,initialBox);
+    if(Math.abs(aim-position(initialBox))>2)teleport(initialBox,aim);
+    verifyLocation(job);
+    return true;
+  }
+  // The host can remeasure and recycle a virtualized turn seconds after it
+  // first appears. Keep one exact-target convergence state machine for both
+  // native loading and mounted jumps; do not declare success while the
+  // browser is still settling. User navigation cancels all corrections.
+  function verifyLocation(job) {
+    const native=job.mode!=='mounted';
+    const started=performance.now(), arrivalDeadline=started+(native?30000:6000);
+    const quietWindow=native?7000:3000;
+    let firstVisible=0,prior=null,stableSince=0,lastGood=null;
+    let localPrior=null,localSince=0,lastRangeCheck=0,lastRecovery=0,recoveries=0;
+    let timer=0,frame=0,watchedBox=null,watchedSegment=null,observer=null;
+    const alive=()=>locating===job&&!job.controller.signal.aborted&&sameConversation(path(),job.path)&&!panel.hidden;
+    const cleanup=()=>{
+      clearTimeout(timer);if(frame)cancelAnimationFrame(frame);
+      watchedBox?.removeEventListener('scroll',wake);
+      observer?.disconnect();watchedBox=null;watchedSegment=null;
+    };
+    function wake(){
+      if(!alive())return;
+      clearTimeout(timer);
+      if(!frame)frame=requestAnimationFrame(()=>{frame=0;check();});
+    }
+    function watch(box,node){
+      const segment=node.closest('[data-virtualized-turns-below],[data-virtualized-turns-above]');
+      if(watchedBox===box&&watchedSegment===segment)return;
+      watchedBox?.removeEventListener('scroll',wake);
+      observer?.disconnect();watchedBox=box;watchedSegment=segment;
+      watchedBox.addEventListener('scroll',wake,{passive:true});
+      if(typeof ResizeObserver==='function'){
+        observer=new ResizeObserver(wake);observer.observe(box);
+        if(segment)observer.observe(segment);
+      }
+    }
+    job.controller.signal.addEventListener('abort',cleanup,{once:true});
+    function correctDisplacement(node,box,now){
+      if(!lastGood||recoveries>=2||now-lastRecovery<700)return false;
+      // If the body is still mounted, its current exact geometry is strongest.
+      if(node&&box?.isConnected&&owns(box,node)){
+        const aim=center(node,box);
+        if(Math.abs(aim-position(box))>2){
+          teleport(box,aim);recoveries++;lastRecovery=now;job.adjusted=true;return true;
+        }
+      }else{
+        // An unchanged measured extent plus a previously verified viewport
+        // provides a bounded anchor when the host briefly recycles the node.
+        const saved=lastGood.box;
+        if(saved?.isConnected&&Math.abs(saved.scrollHeight-lastGood.height)<=2&&
+            Math.abs(position(saved)-lastGood.scroll)>2&&
+            lastGood.scroll>=0&&lastGood.scroll<=extent(saved)){
+          teleport(saved,lastGood.scroll);recoveries++;lastRecovery=now;job.adjusted=true;return true;
+        }
+        // Otherwise recompute the adjacent native segment from actual IDs,
+        // never reuse a pixel estimate after a layout-size change.
+        const range=nearbyVirtualRange(job.id);
+        if(range&&correctNearby(job,range)){
+          recoveries++;lastRecovery=now;job.adjusted=true;return true;
+        }
+      }
+      return false;
+    }
+    function check(){
+      if(!alive()){cleanup();return;}
+      const now=performance.now(),node=target(job.id,job.role),box=node&&scroller(node);
+      const deadline=firstVisible?Math.min(started+(native?45000:18000),firstVisible+18000):arrivalDeadline;
+      if(now>deadline){settleResult(job,'unavailable');return;}
+      if(node&&box?.isConnected&&owns(box,node)){
+        const r=node.getBoundingClientRect();
+        const next={node,box,offset:r.top-viewportTop(box),scroll:position(box),height:box.scrollHeight,visible:messageOnScreen(node,box)};
+        const stable=prior?.node===node&&prior.box===box&&prior.visible===next.visible&&
+          Math.abs(prior.offset-next.offset)<=2&&Math.abs(prior.scroll-next.scroll)<=2&&Math.abs(prior.height-next.height)<=2;
+        if(!stable){prior=next;stableSince=now;}
+        if(next.visible){
+          if(!firstVisible)firstVisible=now;
+          lastGood=next;watch(box,node);
+          if(stable&&now-stableSince>=quietWindow){
+            highlight(node);settleResult(job,'stable');return;
+          }
+        }else if(lastGood&&correctDisplacement(node,box,now)){
+          prior=null;stableSince=0;localPrior=null;
+        }else if(!lastGood&&stable&&!job.adjusted&&now-stableSince>=1000){
+          const aim=center(node,box);
+          if(Math.abs(aim-next.scroll)>2){job.adjusted=true;teleport(box,aim);prior=null;stableSince=now;}
+        }
+      }else{
+        prior=null;stableSince=0;
+        if(lastGood&&correctDisplacement(null,null,now)){
+          localPrior=null;localSince=now;
+        }else if(native&&now-lastRangeCheck>=500&&now+2000<deadline&&(!lastGood||recoveries<2)){
+          lastRangeCheck=now;
+          const range=nearbyVirtualRange(job.id);
+          const same=range&&localPrior&&range.box===localPrior.box&&range.segment===localPrior.segment&&
+            range.lo.order===localPrior.lo.order&&range.hi.order===localPrior.hi.order&&
+            Math.abs(range.scroll-localPrior.scroll)<=2&&Math.abs(range.extent-localPrior.extent)<=2;
+          if(!same){localPrior=range;localSince=now;}
+          else if(now-localSince>=(job.local?1400:2200)&&correctNearby(job,range)){
+            localPrior=null;localSince=now;
+            if(lastGood){recoveries++;lastRecovery=now;job.adjusted=true;}
+          }
+        }
+      }
+      timer=setTimeout(check,100);
+    }
+    check();
+  }
+  // A single initial pass through the host's normal preceding-page loader.
+  // It never requests a guessed offset, searches another chat, or reloads.
+  // Each successful page must add exact directory IDs; no progress stops.
+  function maybeInitializeHistory(){if(state===null&&!panel.hidden&&!initAttempted&&!locating&&!protectionNeeded()&&nativePath())void initializeHistory();}
+  async function initializeHistory(initialTarget='') {
+    if(panel.hidden||locating||initAttempted||!index?.length||protectionNeeded()||!nativePath())return false;
+    const expectedIds=index.map(r=>r.id),from=currentPath;
+    const reading=[...dom.values()].filter(r=>{const b=scroller(r.anchor),g=r.anchor.getBoundingClientRect();return b&&owns(b,r.anchor)&&g.height>0&&g.bottom>viewportTop(b)&&g.top<Math.min(innerHeight,viewportTop(b)+b.clientHeight);});
+    const anchor=reading.sort((a,b)=>Math.abs(a.anchor.getBoundingClientRect().top)-Math.abs(b.anchor.getBoundingClientRect().top))[0];
+    if(!anchor)return false;
+    const anchorBox=scroller(anchor.anchor),anchorOffset=anchor.anchor.getBoundingClientRect().top-viewportTop(anchorBox);
+    const job=locating={id:anchor.id,role:anchor.role,path:from,token:crypto.randomUUID(),controller:new AbortController(),mode:'native-host',kind:'initialize',pending:initialTarget};
+    document.documentElement.setAttribute(requestAttr,job.token);
+    const awake=()=>locating===job&&!job.controller.signal.aborted&&!panel.hidden&&sameConversation(from,path())&&!protectionNeeded();
+    const bridge=(operation,inspectOnly=true)=>globalThis.PageCraftNativeRelay?.relay({document,window,conversationId:route()?.id,messageId:anchor.id,requestId:job.token,inspectOnly,operation,expectedIds,signal:job.controller.signal})||Promise.resolve({code:'unsupported'});
+    const pause=ms=>new Promise(r=>setTimeout(r,ms));
+    let outcome='unavailable',result;
+    const showProgress=()=>{jumpState=()=>t('side.outline.initializing',result?.covered||0,expectedIds.length);render();if(job.cover)job.cover.textContent=jumpState();};
+    try{
+      result=await bridge('coverage');if(!awake())return false;
+      initAttempted=true;
+      if(result?.code==='complete'){outcome='ready';return true;}
+      if(result?.code!=='partial')return false;
+      // A fixed, non-layout-affecting cover prevents seeing the host's
+      // repeated movement while pages materialize. The directory remains
+      // visible and its stop button works. Never mask an active editor.
+      const rect=anchorBox.getBoundingClientRect(),cover=job.cover=document.createElement('div');
+      cover.dataset.archiveOwned='outline-history-initializing';
+      Object.assign(cover.style,{position:'fixed',zIndex:'2147483599',left:Math.max(0,rect.left)+'px',top:Math.max(0,rect.top)+'px',width:Math.min(innerWidth,rect.width)+'px',height:Math.min(innerHeight,rect.height)+'px',background:host.classList.contains('dark')?'#212121':'#fff',color:host.classList.contains('dark')?'#eee':'#333',font:'14px system-ui,sans-serif',display:'grid',placeItems:'center',pointerEvents:'none'});
+      document.documentElement.append(cover);showProgress();
+      const deadline=performance.now()+240000;
+      for(let i=0;i<40&&awake()&&performance.now()<deadline;i++){
+        if(result.code==='complete')break;
+        const before=result.covered,begin=performance.now();
+        result=await bridge('page',false);if(!awake())return false;
+        status.dataset.initStepReason=result?.reason||result?.code||'unknown';
+        status.dataset.initCovered=String(result?.covered??before);
+        if(!['partial','complete'].includes(result?.code)||result.covered<=before)break;
+        showProgress();if(result.code!=='complete')await pause(Math.max(1500,5000-(performance.now()-begin)));
+      }
+      if(!awake())return false;
+      // Return to the original exact reading anchor before removing cover.
+      // A selection during loading is queued and supersedes the restore.
+      if(!job.pending){
+        const r=await bridge('locate',false);if(!awake())return false;
+        if(r?.code==='dispatched'){
+          const end=performance.now()+5000;while(awake()&&performance.now()<end){const node=target(anchor.id,anchor.role),box=node&&scroller(node);if(box&&owns(box,node)){const delta=node.getBoundingClientRect().top-viewportTop(box)-anchorOffset;if(Math.abs(delta)>2)teleport(box,position(box)+delta);break;}await pause(150);}
+        }
+      }
+      outcome=result?.code==='complete'?'ready':'unavailable';return outcome==='ready';
+    }finally{
+      if(locating===job){
+        const pending=job.pending,transfer=pending&&outcome==='ready'&&!panel.hidden?job.cover:null;
+        if(transfer)job.cover=null;
+        stopJump();jumpState=outcome==='ready'?null:()=>t('side.outline.initializationFailed');status.dataset.initialization=outcome;render();
+        if(pending&&outcome==='ready'&&!panel.hidden)void jump(pending,false,transfer);
+      }else job.cover?.remove();
+    }
+  }
+  // After one successful initialization use only the host's exact-ID jump.
+  async function jump(id,inNewTab=false,inheritedCover=null) {
+    if(!sameConversation(path(),currentPath)){inheritedCover?.remove();return;}
+    if(locating?.kind==='initialize'){locating.pending=id;inheritedCover?.remove();return;}
+    if(locating?.id===id){inheritedCover?.remove();return;}
+    const ordered=rows(),row=ordered.find(r=>r.id===id);
+    if(!row||!normalizeRole(row.role)){inheritedCover?.remove();return;}
     stopJump();clearMark();clearPreview();
-    if(!nativePath()){unavailableId=id;jumpState=shareNotice;render();return;}
-    if(!inNewTab&&protectionNeeded()){
-      protectedTarget={id,role:row.role};
-      jumpState=protectedNotice;render();return;
-    }
+    if(!nativePath()){inheritedCover?.remove();unavailableId=id;jumpState=shareNotice;render();return;}
     selected='';
-    const job=locating={id,role:row.role,path:currentPath,token:crypto.randomUUID(),controller:new AbortController()};
-    jumpState=finding;status.dataset.motion='native-route';status.dataset.result='pending';render();
-    const answer=await sendDirect({type:inNewTab?'outline:direct-new-tab':'outline:direct-prepare',...recordFor(job)});
-    if(locating!==job||path()!==job.path){
-      if(!inNewTab)void sendDirect({type:'outline:direct-cancel',token:job.token});
-      return;
+    const job=locating={id,role:row.role,path:currentPath,token:crypto.randomUUID(),controller:new AbortController(),mode:'native-host',cover:inheritedCover};
+    document.documentElement.setAttribute(requestAttr,job.token);
+    jumpState=finding;status.dataset.motion='native-host';status.dataset.result='pending';render();
+    const active=()=>locating===job&&!job.controller.signal.aborted&&!panel.hidden&&sameConversation(path(),job.path);
+    const wait=delay=>new Promise(resolve=>setTimeout(resolve,delay));
+    const bridge=(inspectOnly,operation='locate')=>globalThis.PageCraftNativeRelay?.relay({document,window,conversationId:route()?.id,messageId:id,requestId:job.token,inspectOnly,operation,signal:job.controller.signal})||Promise.resolve({code:'unsupported',reason:'relay-unavailable'});
+    const fail=reason=>{status.dataset.seekReason=reason;settleResult(job,reason==='cancelled'?'cancelled':'unavailable');};
+    let response=await bridge(true);if(!active())return;
+    if(response?.code==='needs-hydration'){
+      if(protectionNeeded()){fail('protected-cold');return;}
+      // A click that precedes the initial index/coverage pass may start it.
+      // Once attempted, never silently repage on each click.
+      stopJump();if(!initAttempted){await initializeHistory(id);return;}
+      unavailableId=id;jumpState=failed;status.dataset.result='unavailable';status.dataset.seekReason='initialization-incomplete';render();return;
     }
-    if(inNewTab){
-      if(answer?.code==='opened'){
-        locating=null;job.controller.abort();jumpState=openedNotice;status.dataset.result='opened-tab';render();
-      }else settleResult(job,'unavailable');
-      return;
+    if(response?.code!=='ready'){fail(response?.reason||response?.code||'host-unavailable');return;}
+    // Keep the original page intact, but hide intermediate virtualizer
+    // geometry changes until the exact body has settled. The directory and
+    // its cancel control stay accessible. No screenshot or alternate page.
+    const mounted=target(id,row.role);
+    const reading=mounted||[...readDom().values()].map(r=>r.anchor).find(n=>{
+      const b=scroller(n),r=n.getBoundingClientRect();
+      return b&&owns(b,n)&&r.bottom>viewportTop(b)&&r.top<viewportTop(b)+b.clientHeight;
+    });
+    const root=reading&&scroller(reading);
+    if(!root?.isConnected){fail('no-active-scroll-root');return;}
+    const cover=job.cover=job.cover||document.createElement('div');
+    cover.dataset.archiveOwned='outline-positioning';
+    cover.setAttribute('role','status');
+    cover.textContent=finding();
+    Object.assign(cover.style,{position:'fixed',zIndex:'2147483599',background:host.classList.contains('dark')?'#212121':'#fff',color:host.classList.contains('dark')?'#eee':'#333',font:'14px system-ui,sans-serif',display:'grid',placeItems:'center',pointerEvents:'auto'});
+    function placeCover(){
+      const r=root.getBoundingClientRect(),top=Math.max(0,viewportTop(root)),
+        left=Math.max(0,r.left),right=Math.min(innerWidth,r.right),
+        bottom=Math.min(innerHeight,top+root.clientHeight);
+      Object.assign(cover.style,{left:left+'px',top:top+'px',width:Math.max(0,right-left)+'px',height:Math.max(0,bottom-top)+'px'});
     }
-    // Recheck immediately before navigation: typing or opening the editor
-    // while the worker prepared the handoff must not lose in-memory state.
-    if(protectionNeeded()){
-      stopJump();protectedTarget={id,role:row.role};jumpState=protectedNotice;render();return;
+    placeCover();if(!cover.isConnected)document.documentElement.append(cover);
+    // Let the cover paint before the first host scroll. This is a visual
+    // transaction, not an attempt to suppress or fake native geometry.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    if(!active())return;
+    const deadline=performance.now()+26000,quietMs=4500;
+    let prior=null,since=0,attempts=0,alignments=0,lastMove=0,missingSince=0,lastExactMove=0;
+    async function dispatch(){
+      attempts++;lastMove=performance.now();prior=null;since=0;
+      const r=await bridge(false);
+      return active()&&r?.code==='dispatched';
     }
-    let url;
-    try{url=new URL(answer?.url);}catch{}
-    if(answer?.code!=='prepared'||!url||url.origin!==location.origin||url.pathname!==path()||
-        url.searchParams.get('messageId')!==id||url.searchParams.get('src')!=='history_search'){
-      stopJump();unavailableId=id;jumpState=failed;status.dataset.result='unavailable';render();return;
+    if(!await dispatch()){if(active())fail('host-failed');return;}
+    while(active()&&performance.now()<deadline){
+      placeCover();
+      const now=performance.now(),node=target(id,row.role),box=node&&scroller(node);
+      if(node&&box?.isConnected&&owns(box,node)){
+        missingSince=0;
+        if(messageOnScreen(node,box)){
+          const r=node.getBoundingClientRect(),g=[r.top,r.height,position(box),box.scrollHeight,box.clientHeight];
+          if(!prior||prior.node!==node||prior.box!==box||g.some((v,i)=>Math.abs(v-prior.g[i])>2)){
+            since=now;prior={node,box,g};
+          }
+          if(now-since>=quietMs){
+            highlight(node);status.dataset.seekReason='host-exact-stable';settleResult(job,'stable');return;
+          }
+        }else{
+          prior=null;since=0;
+          // Correct only using the exact, currently materialized body.
+          // Never extrapolate through unknown rows or cache stale pixels.
+          if(now-lastExactMove>=900&&now-lastMove>=250){const aim=center(node,box);if(Math.abs(aim-position(box))>2){
+            lastExactMove=now;teleport(box,aim);job.adjusted=true;
+          }}
+        }
+      }else{
+        prior=null;since=0;
+        if(!missingSince)missingSince=now;
+        // A late native height measurement can recycle a correctly landed
+        // row. Reacquire the SAME key, sequentially and with bounded attempts,
+        // only after the body has really been missing. Never loop forever.
+        if(now-missingSince>=1000&&now-lastMove>=1600&&(alignments<4||attempts<3)){
+          job.adjusted=true;missingSince=0;
+          // The native virtualizer may have landed at the preceding tall
+          // row. Calibrate the exact current key to actual mounted rows,
+          // then re-verify the real message. Use native delivery only when
+          // the geometry is unsupported or cannot prove progress.
+          let aligned=false;
+          if(alignments<4){
+            alignments++;lastMove=performance.now();
+            const r=await bridge(false,'align');if(!active())return;
+            aligned=r?.code==='aligned';
+          }
+          if(!aligned&&attempts<3&&!(await dispatch())){if(active())fail('host-reacquire-failed');return;}
+        }
+      }
+      await wait(100);
     }
-    job.navigating=true;
-    // A real document navigation lets ChatGPT hydrate only the requested
-    // segment. Its URL parameter may disappear before document_idle.
-    try{location.assign(url.href);}
-    catch{stopJump();unavailableId=id;jumpState=failed;status.dataset.result='unavailable';render();}
+    if(active())fail('exact-body-timeout');
   }
   // Native navigation can hydrate the correct virtualized segment but land
   // a few turns away (the host's row-height estimate is not exact). Correct
@@ -707,10 +1002,13 @@
     let aim=forward?edge.turnBottom-height*0.35:edge.turnTop-height*0.65;
     if(forward&&aim<=scroll+height*0.1)aim=scroll+height*0.6;
     if(!forward&&aim>=scroll-height*0.1)aim=scroll-height*0.6;
-    // Stay inside the same native segment. No edge pagination or historical
-    // scanning; if it isn't reachable within this small budget, report failure.
-    const min=Math.max(0,top+height*0.2,local.start-height*12);
-    const max=Math.min(range.extent,bottom-height*1.2,local.start+height*12);
+    // Stay inside the same native segment and the measured neighbor turn.
+    // Bound the search by verified ordinal distance and correction count,
+    // not by viewport multiples: a single real response may be 20+ screens
+    // tall. The measured edge remains valid even in that case. Never
+    // traverse other history pages or scroll beyond the segment extent.
+    const min=Math.max(0,top+height*0.2);
+    const max=Math.min(range.extent,bottom-height*0.2);
     if(max<min)return false;
     aim=Math.max(min,Math.min(max,aim));
     if(Math.abs(aim-scroll)<height*0.1)return false;
@@ -723,13 +1021,19 @@
     const initialPath=currentPath;
     const answer=await sendDirect({type:'outline:direct-take'});
     const p=answer?.pending;
-    if(answer?.code!=='ready'||!p||p.path!==path()||initialPath!==path()||p.expiresAt<=Date.now()||
+    if(answer?.code!=='ready'||!p||!sameConversation(p.path,path())||!sameConversation(initialPath,path())||p.expiresAt<=Date.now()||
         !normalizeRole(p.role)||typeof p.id!=='string'||!host.isConnected||host.hidden||locating)return;
     // Restore only the directory's own ephemeral UI. In particular, do not
     // focus (or mutate) ChatGPT's composer, the editor, or any selection.
     filter=['all','user','assistant'].includes(p.filter)?p.filter:'all';
     search.value=typeof p.query==='string'?p.query:'';
     hintDismissed=p.listY>1;
+    if(Array.isArray(p.indexSnapshot)&&p.indexSnapshot.length){
+      const seen=new Set();
+      const restored=p.indexSnapshot.filter(row=>typeof row.id==='string'&&normalizeRole(row.role)&&
+        typeof row.label==='string'&&!seen.has(row.id)&&seen.add(row.id));
+      if(restored.length===p.indexSnapshot.length)index=restored.map(({id,role,label})=>({id,role,label,fullLabel:label,body:''}));
+    }
     refreshDom();
     panel.hidden=false;toggle.setAttribute('aria-expanded','true');
     const job=locating={id:p.id,role:p.role,path:p.path,token:p.token,resumed:true,
@@ -737,9 +1041,9 @@
     jumpState=finding;status.dataset.motion='native-route';status.dataset.result='pending';render();
     // Index the newly opened native view in parallel; restore the former
     // scroll range only after full directory data has had a chance to arrive.
-    const indexing=loadIndex();
+    const indexing=loadIndex({preserveKnown:true});
     void Promise.resolve(indexing).then(()=>{
-      if(path()!==p.path||panel.hidden||!host.isConnected||search.value!==p.query||filter!==p.filter)return;
+      if(!sameConversation(path(),p.path)||panel.hidden||!host.isConnected||search.value!==p.query||filter!==p.filter)return;
       if(locating===job||selected===p.id||unavailableId===p.id){
         list.scrollTop=Number.isFinite(p.listY)?p.listY:0;
         const row=list.querySelector('button[data-id="'+CSS.escape(p.id)+'"]');
@@ -751,41 +1055,7 @@
         updateOutlineScroll();
       }
     });
-    const deadline=performance.now()+30000;
-    let prior=null,stableSince=0,localPrior=null,localSince=0,lastRangeCheck=0;
-    const finish=()=>{
-      if(locating!==job||job.controller.signal.aborted||path()!==job.path||panel.hidden)return;
-      const now=performance.now(),node=target(job.id,job.role),box=node&&scroller(node);
-      if(now>deadline){settleResult(job,'unavailable');return;}
-      if(node&&box?.isConnected&&owns(box,node)){
-        const r=node.getBoundingClientRect();
-        const current={node,box,offset:r.top-viewportTop(box),scroll:position(box),height:box.scrollHeight,visible:messageOnScreen(node,box)};
-        const stable=prior?.node===node&&prior.box===box&&prior.visible===current.visible&&
-          Math.abs(prior.offset-current.offset)<=2&&Math.abs(prior.scroll-current.scroll)<=2&&Math.abs(prior.height-current.height)<=2;
-        if(!stable){prior=current;stableSince=now;}
-        else if(current.visible&&now-stableSince>=1700){
-          highlight(node);settleResult(job,'stable');return;
-        }else if(!current.visible&&!job.adjusted&&now-stableSince>=1000){
-          // One final exact-ID alignment AFTER ChatGPT loaded the requested
-          // body is permitted. Never search or scroll through other turns.
-          const aim=center(node,box);
-          if(Math.abs(aim-current.scroll)>2){job.adjusted=true;teleport(box,aim);prior=null;stableSince=now;}
-        }
-      }else{
-        prior=null;stableSince=0;
-        if(now-lastRangeCheck>=500&&now+2000<deadline){
-          lastRangeCheck=now;
-          const r=nearbyVirtualRange(job.id);
-          const same=r&&localPrior&&r.box===localPrior.box&&r.segment===localPrior.segment&&
-            r.lo.order===localPrior.lo.order&&r.hi.order===localPrior.hi.order&&
-            Math.abs(r.scroll-localPrior.scroll)<=2&&Math.abs(r.extent-localPrior.extent)<=2;
-          if(!same){localPrior=r;localSince=now;}
-          else if(now-localSince>=(job.local?1400:2200)&&correctNearby(job,r)){localPrior=null;localSince=now;}
-        }
-      }
-      setTimeout(finish,100);
-    };
-    finish();
+    verifyLocation(job);
   }
   function cancelJump(event) {
     if (!event.isTrusted || event.composedPath().includes(host)) return;
@@ -815,7 +1085,7 @@
   };
   $('refresh').onclick = () => {
     closeSummary(false);
-    stopJump(); clearPreview(); refreshDom(); jumpState = null; void loadIndex();
+    stopJump(); clearPreview(); refreshDom(); jumpState = null; initAttempted=false; void loadIndex().then(maybeInitializeHistory);
   };
   search.oninput = render;
   $('filters').onclick = event => {
@@ -895,11 +1165,12 @@
   function syncPage() {
     if (!host.isConnected) return;
     localize();
+    if (currentPath !== path() && sameConversation(currentPath,path())) currentPath=path();
     if (currentPath !== path()) {
       close();
       clearMark();
       currentPath = path();
-      index = null; processOnly.clear(); dom.clear(); selected = ''; filter = 'all'; search.value = ''; state = null;
+      initAttempted=false; index = null; processOnly.clear(); dom.clear(); selected = ''; filter = 'all'; search.value = ''; state = null;
       list.replaceChildren(); renderKey = '';
     }
     const editor = document.querySelector('[data-archive-owned="editor-workbench"][data-mode]');
@@ -943,5 +1214,5 @@
   for (const event of ['wheel','pointerdown','keydown','touchstart']) addEventListener(event, cancelJump, {capture:true,passive:true});
   theme.addEventListener('change', queue);
   syncPage();
-  void resumeDirect();
+  // Deliberately no native-route resume in this in-page candidate.
 })();

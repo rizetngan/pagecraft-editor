@@ -9,9 +9,22 @@ const contentFiles = () => chrome.runtime.getManifest().content_scripts[0].js;
 // A target handoff survives one native document navigation, never stores a
 // message body or composer draft, and is scoped to one extension session/tab.
 const outlineKey = tabId => 'pagecraft-outline-direct:' + tabId;
-const outlinePath = pathname => /^\/(?:g\/[\w-]+\/)?c\/[\w-]+\/?$/.test(pathname);
+const outlineConversation = pathname => String(pathname||'').match(/^\/(?:g\/[\w-]+\/)?c\/([\w-]+)\/?$/)?.[1]||'';
+const outlinePath = pathname => !!outlineConversation(pathname);
+const sameOutlineConversation = (a,b) => {const id=outlineConversation(a);return !!id&&id===outlineConversation(b);};
 const outlineToken = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
 const outlineId = value => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
+// Compact, ephemeral directory labels only; never store full messages,
+// summaries, attachments or drafts. Reject malformed/oversized snapshots.
+function outlineIndexSnapshot(value){
+  if(!Array.isArray(value)||!value.length||value.length>4000)return undefined;
+  const seen=new Set(),snapshot=[];
+  for(const row of value){
+    if(!row||!outlineId(row.id)||!['user','assistant'].includes(row.role)||typeof row.label!=='string'||seen.has(row.id))return undefined;
+    seen.add(row.id);snapshot.push({id:row.id,role:row.role,label:row.label.slice(0,150)});
+  }
+  return JSON.stringify(snapshot).length<=500000?snapshot:undefined;
+}
 async function outlineDirect(message,sender) {
   const store=chrome.storage.session;
   if(sender.frameId!==0 || !store || !Number.isInteger(sender.tab.id)) return {code:'unsupported'};
@@ -22,7 +35,7 @@ async function outlineDirect(message,sender) {
   if(message.type==='outline:direct-take'){
     const pending=(await store.get(key))[key];
     if(!pending)return {code:'empty'};
-    if(pending.expiresAt<=Date.now()||pending.origin!==liveUrl.origin||pending.path!==liveUrl.pathname){
+    if(pending.expiresAt<=Date.now()||pending.origin!==liveUrl.origin||!sameOutlineConversation(pending.path,liveUrl.pathname)){
       await store.remove(key);return {code:'empty'};
     }
     // The source content script (or duplicate same-document injection) may
@@ -36,7 +49,7 @@ async function outlineDirect(message,sender) {
     if(pending?.token===message.token)await store.remove(key);
     return {code:'cancelled'};
   }
-  if(!outlinePath(liveUrl.pathname)||liveUrl.pathname!==message.path||
+  if(!outlinePath(liveUrl.pathname)||!sameOutlineConversation(liveUrl.pathname,message.path)||
       !outlineId(message.id)||!outlineToken(message.token)||!['user','assistant'].includes(message.role))
     return {code:'unsupported'};
   const target=new URL(liveUrl.href);
@@ -49,8 +62,11 @@ async function outlineDirect(message,sender) {
     query:typeof message.query==='string'?message.query.slice(0,2048):'',
     listY:Number.isFinite(message.listY)?Math.max(0,Math.min(1000000,message.listY)):0,
     expiresAt:Date.now()+90000,sourceDocument:sender.documentId||null};
+  const snapshot=outlineIndexSnapshot(message.indexSnapshot);
+  if(snapshot)pending.indexSnapshot=snapshot;
   if(message.type==='outline:direct-prepare'){
-    await store.set({[key]:pending});
+    try{await store.set({[key]:pending});}
+    catch(error){if(!pending.indexSnapshot)throw error;delete pending.indexSnapshot;await store.set({[key]:pending});}
     return {code:'prepared',url:target.href};
   }
   if(message.type==='outline:direct-new-tab'){
@@ -61,7 +77,8 @@ async function outlineDirect(message,sender) {
     const child=await chrome.tabs.create({url:'about:blank',windowId:liveTab.windowId,index:liveTab.index+1,openerTabId:tabId,active:false});
     const childKey=outlineKey(child.id);
     try {
-      await store.set({[childKey]:{...pending,sourceDocument:null}});
+      try{await store.set({[childKey]:{...pending,sourceDocument:null}});}
+      catch(error){if(!pending.indexSnapshot)throw error;delete pending.indexSnapshot;await store.set({[childKey]:{...pending,sourceDocument:null}});}
       await chrome.tabs.update(child.id,{url:target.href,active:true});
       return {code:'opened'};
     } catch(error) {

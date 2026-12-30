@@ -14,6 +14,8 @@
   'side.outline.loading': "이전 메시지를 불러오는 중…",
   'side.outline.partial': "ChatGPT에서 불러온 메시지만 표시합니다.",
   'side.outline.refresh': "목차 새로고침",
+  'side.outline.initializing': "대화 기록 준비 중 {0}/{1}…",
+  'side.outline.initializationFailed': "기록을 모두 불러오지 못했습니다. 목차를 새로고침하여 다시 시도하세요.",
   'side.outline.finding': "메시지를 찾는 중…",
   'side.outline.failed': "현재 화면에서 이 메시지를 찾을 수 없습니다.",
   'side.outline.found': "이동 완료",

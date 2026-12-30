@@ -19,7 +19,17 @@
 - **Local HTML:** Edit source-backed content in the original tab. Format text and links, move blocks, insert rows or tables, paste spreadsheet data, replace or resize images, find and replace, and undo or redo. Save an edited copy without overwriting the original.
 - **ChatGPT:** Choose messages and export directly, or edit the preview first. Export HTML, Markdown, asset ZIPs, PDF via print, editable Word (DOCX), RTF, or to Obsidian. DOCX and RTF preserve editable text, headings, tables and links; browser-only interactions become static content or an available preview. Supported interactive cards can remain interactive in HTML; other native demos may use screenshots or links.
 
-- **ChatGPT conversation outline:** Search this conversation or filter prompts and replies. Select an entry to jump to and highlight the original message without opening the editor.
+- **ChatGPT conversation outline:** Search this conversation or filter prompts and replies. Select an entry to reveal and highlight the original message once its position is stable, without opening the editor.
+
+## Conversation outline: usage notes (1.14.25+)
+
+1. Open the conversation outline on the right in a regular ChatGPT conversation or a project conversation.
+2. A newly opened long conversation prepares its history once, with visible progress. Preparation can take tens of seconds to several minutes; it is not repeated before every jump in the same document.
+3. Select a prompt or reply. The conversation area briefly shows a locating state; the actual message is revealed only after its position is stable. In tests of long conversations containing 90–243 directory entries, measured reveal times after preparation were about **5–10 seconds**. Extremely long replies or page remeasurement may take longer; this is not an instant-jump or speed guarantee.
+4. Use Stop, close the outline, or choose a different entry to interrupt positioning. Save active edits and finish generation before preparing older history; your composer draft is not overwritten.
+5. ChatGPT UI changes, network delays, or a target that cannot be verified may prevent a jump. The extension stops rather than scrolling indefinitely. Reopen or refresh the outline when safe to retry. Shared links and other nonstandard pages may have limited support.
+
+This uses the original ChatGPT page, not a separate mirror. No new extension permissions are required.
 
 ## Installation
 

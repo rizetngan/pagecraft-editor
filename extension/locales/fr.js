@@ -14,6 +14,8 @@
   'side.outline.loading': "Chargement des messages précédents…",
   'side.outline.partial': "Seuls les messages déjà chargés par ChatGPT sont affichés.",
   'side.outline.refresh': "Actualiser le sommaire",
+  'side.outline.initializing': "Préparation de l’historique {0}/{1}…",
+  'side.outline.initializationFailed': "Le chargement de l’historique est incomplet. Actualisez le sommaire pour réessayer.",
   'side.outline.finding': "Recherche du message…",
   'side.outline.failed': "Ce message est introuvable dans la vue actuelle.",
   'side.outline.found': "Message localisé",

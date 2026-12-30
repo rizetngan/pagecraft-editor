@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.14.25 · Stable conversation outline navigation
+
+- Prepare the original ChatGPT conversation's history once per opened document, using its normal history-loading mechanism; show progress and allow cancellation.
+- Locate the exact original message by native ID, recover from virtualized row displacement using the current, measured native key geometry, and reveal the conversation only after the target body is stable. No per-jump document refresh or separate mirrored page.
+- Discover the native list through structural nodes only, skipping rendered message contents so very long replies do not exhaust the search limit.
+- Preserve prompt/reply filters, directory completeness, original-page editing and export features. Do not interrupt an active draft, editor or generation to prepare older history.
+- First-time preparation of a long conversation can take several minutes. Long-conversation acceptance tests included a 198-entry conversation with exceptionally long replies and 10 successful nonadjacent jumps. Measured reveal times after preparation were about 5–10 seconds; actual times depend on ChatGPT's page rendering and network.
+- No new extension permissions or dependencies. Automated regression: 331 passed, 0 failed, 65 skipped because optional fixtures were unavailable.
+
 ## 1.14.23 · Native message direct navigation
 
 - Use one native ChatGPT message-ID route for standard conversation links, including unloaded history. Verify original visible message identity after navigation and stop on failure instead of repeatedly scrolling.

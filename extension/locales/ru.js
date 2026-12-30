@@ -14,6 +14,8 @@
   'side.outline.loading': "Загрузка более ранних сообщений…",
   'side.outline.partial': "Показаны только сообщения, загруженные в ChatGPT.",
   'side.outline.refresh': "Обновить оглавление",
+  'side.outline.initializing': "Подготовка истории {0}/{1}…",
+  'side.outline.initializationFailed': "Не удалось полностью загрузить историю. Обновите оглавление, чтобы повторить попытку.",
   'side.outline.finding': "Поиск сообщения…",
   'side.outline.failed': "Не удалось найти это сообщение в текущем представлении.",
   'side.outline.found': "Сообщение найдено",

@@ -14,6 +14,8 @@
   'side.outline.loading': "正在讀取更早的訊息…",
   'side.outline.partial': "目前只顯示 ChatGPT 已載入的訊息。",
   'side.outline.refresh': "重新整理目錄",
+  'side.outline.initializing': '首次載入歷史訊息 {0}/{1}…',
+  'side.outline.initializationFailed': '歷史訊息暫未載入完整，可點擊重新整理目錄重試。',
   'side.outline.finding': "正在定位訊息…",
   'side.outline.failed': "目前頁面未能定位這則訊息。",
   'side.outline.found': "已定位",

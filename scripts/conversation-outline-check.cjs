@@ -109,6 +109,7 @@ const html = `<!doctype html><html lang="zh-CN" class="light"><style>
   }
   if(routeTarget){
     const clean=new URL(location.href);clean.searchParams.delete('messageId');clean.searchParams.delete('src');history.replaceState({},'',clean);
+    if(location.pathname.startsWith('/g/qa-project/c/'))setTimeout(()=>{history.replaceState({},'',location.pathname.replace('/g/qa-project/','/g/qa-project-display-slug/'));document.documentElement.dataset.fixtureCanonical='true';dispatchEvent(new Event('popstate'));},350);
     setTimeout(()=>{
       if(routeTarget==='past'){const g=document.getElementById('gap');if(g)g.outerHTML=${JSON.stringify(item('past','assistant','历史里的隐藏段落'))};}
       if(routeTarget==='photo-only'){
@@ -247,13 +248,17 @@ const $ = suffix => host+' >>> '+suffix;
     assert.equal(await page.$eval(host,h=>h.shadowRoot.activeElement?.dataset.summaryId),'summary-sample');
     assert.equal(await page.evaluate(()=>window.jumps.length),0);
     console.log('PASS: narrow directory, local scrolling, summary rendering and keyboard navigation.');
-    // Every standard target, even an already-mounted prompt, takes the
-    // same native document route. The panel consumes the one-shot handoff.
+    // An already-mounted, uniquely proven target must not reload the page.
+    // An unloaded target uses the native ID route and one-shot handoff.
     await page.setViewport({width:1280,height:820});
     const base='http://127.0.0.1:'+server.address().port+'/c/sample';
     await page.goto(base);await page.click($('#toggle'));await waitInside('[data-id="m2"]');
     await page.click($('button[data-role="assistant"]'));
     await page.type($('#search'),'预算方案');
+    // Real incident: saved writing cards expose a pre-populated contenteditable
+    // textbox inside a writing-block surface. It isn't an unsent draft.
+    await page.evaluate(()=>{const w=document.createElement('div');w.dataset.oaiWritingBlockSurface='';w.innerHTML='<div contenteditable="true" role="textbox">已有的历史写作回答</div>';document.querySelector('#native article:not([hidden])')?.append(w);});
+    const docBefore=await page.evaluate(()=>performance.timeOrigin);
     await page.click($('[data-id="m2"]'));
     await page.waitForFunction(h=>document.querySelector(h)?.shadowRoot.getElementById('status').dataset.result==='stable',{},host);
     assert.equal(await page.$eval($('#search'),e=>e.value),'预算方案');
@@ -261,6 +266,9 @@ const $ = suffix => host+' >>> '+suffix;
     assert.equal(await page.$eval($('[data-id="m2"]'),e=>e.getAttribute('aria-current')),'true');
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('fixtureRoute')),null);
     assert.equal(await page.evaluate(()=>location.search),'');
+    assert.equal(await page.evaluate(()=>performance.timeOrigin),docBefore);
+    assert.equal(await page.$eval($('#status'),e=>e.dataset.motion),'mounted-direct');
+    assert.equal(await page.$eval($('#open-protected'),e=>e.hidden),true);
     await page.$eval($('#search'),e=>{e.value='';e.dispatchEvent(new Event('input'))});
     await page.click($('button[data-role="all"]'));
     for(const id of ['past','photo-only','m1']){
@@ -269,7 +277,14 @@ const $ = suffix => host+' >>> '+suffix;
       assert.equal(await page.$eval($('#status'),e=>e.dataset.result),'stable');
       assert.ok(await page.evaluate(id=>[...document.querySelectorAll('[data-pagecraft-outline-hit]')].some(e=>[e.getAttribute('data-message-id'),e.getAttribute('data-chatgpt-search-message-ids')].includes(id)),id));
     }
-    console.log('PASS: single native route, mounted/unmounted/attachment-only targets, one-shot restore and filter.');
+    console.log('PASS: exact mounted targets do not reload; native route for unloaded/attachment-only targets, one-shot restore and filter.');
+    // A project route may be canonicalized in the same document while the native target hydrates.
+    await page.goto('http://127.0.0.1:'+server.address().port+'/g/qa-project/c/sample');await page.click($('#toggle'));await waitInside('[data-id="photo-only"]');
+    await page.click($('[data-id="photo-only"]'));
+    await page.waitForFunction(h=>location.pathname.includes('qa-project-display-slug')&&document.querySelector(h)?.shadowRoot.querySelector('button[data-id="photo-only"][aria-current=true]'),{timeout:20000},host);
+    assert.equal(await page.$eval($('#panel'),e=>e.hidden),false);
+    assert.equal(await page.$eval($('#status'),e=>e.dataset.result),'stable');
+    console.log('PASS: canonical project slug change does not close or cancel the exact conversation jump.');
     // Native route loaded the correct virtual segment but estimated the wrong
     // offset; only the bounded local correction may mount the exact target.
     await page.goto('http://127.0.0.1:'+server.address().port+'/c/nearby');await page.click($('#toggle'));await waitInside('[data-id="near22"]');
@@ -303,6 +318,13 @@ const $ = suffix => host+' >>> '+suffix;
     assert.equal(await page.$eval($('#open-protected'),e=>e.hidden),false);
     await page.evaluate(()=>document.querySelector('form[data-chatgpt-composer]').remove());
     console.log('PASS: drafts and collapsed editor/attachments are protected; same target route is offered in a separate tab.');
+    // A real user edit inside a native writing block remains protected.
+    await page.evaluate(()=>{const w=document.createElement('div');w.dataset.oaiWritingBlockSurface='';w.innerHTML='<div id="qa-writing-content" contenteditable="true" role="textbox">saved</div>';document.querySelector('#native').append(w);});
+    await page.type('#qa-writing-content',' new draft');
+    await page.click($('[data-id="m1"]'));
+    assert.equal(await page.$eval($('#open-protected'),e=>e.hidden),false);
+    assert.ok((await page.$eval('#qa-writing-content',e=>e.textContent)).includes('new draft'));
+    await page.goto(base);await page.click($('#toggle'));await waitInside('[data-id="m1"]');
     await waitInside('[data-id="missing"]'); await page.click($('[data-id="missing"]'));
     await page.waitForFunction(h=>document.querySelector(h)?.shadowRoot.getElementById('status').dataset.result==='pending',{},host);
     await page.click($('#stop'));

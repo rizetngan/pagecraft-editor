@@ -14,6 +14,8 @@
   'side.outline.loading': "以前のメッセージを読み込み中…",
   'side.outline.partial': "ChatGPT が読み込んだメッセージのみ表示しています。",
   'side.outline.refresh': "目次を更新",
+  'side.outline.initializing': "履歴を初回読み込み中 {0}/{1}…",
+  'side.outline.initializationFailed': "履歴の読み込みが完了していません。目次を更新して再試行してください。",
   'side.outline.finding': "メッセージを検索中…",
   'side.outline.failed': "現在の画面ではこのメッセージを見つけられませんでした。",
   'side.outline.found': "移動しました",

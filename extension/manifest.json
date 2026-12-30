@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "__MSG_extName__",
-    "version": "1.14.23",
+    "version": "1.14.25",
     "description": "__MSG_extDescription__",
     "default_locale": "en",
     "icons": {
@@ -68,8 +68,21 @@
                 "ui-kit.js",
                 "resident.js",
                 "fast-content.js",
+                "outline-native-relay.js",
+                "outline-native-hydration.js",
                 "conversation-outline.js"
             ],
+            "run_at": "document_idle"
+        },
+        {
+            "matches": [
+                "https://chatgpt.com/*",
+                "https://chat.openai.com/*"
+            ],
+            "js": [
+                "outline-native-host.js"
+            ],
+            "world": "MAIN",
             "run_at": "document_idle"
         }
     ],
@@ -113,5 +126,5 @@
         }
     ],
     "homepage_url": "https://github.com/rizetngan/pagecraft-editor",
-    "version_name": "1.14.23"
+    "version_name": "1.14.25"
 }

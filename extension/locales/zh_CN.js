@@ -14,6 +14,8 @@
   'side.outline.loading': "正在读取更早的消息…",
   'side.outline.partial': "目前只显示 ChatGPT 已加载的消息。",
   'side.outline.refresh': "刷新目录",
+  'side.outline.initializing': '首次加载历史消息 {0}/{1}…',
+  'side.outline.initializationFailed': '历史消息暂未加载完整，可点击刷新目录重试。',
   'side.outline.finding': "正在定位消息…",
   'side.outline.failed': "当前页面未能定位这条消息。",
   'side.outline.found': "已定位",
