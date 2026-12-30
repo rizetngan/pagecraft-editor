@@ -68,3 +68,36 @@ test('very long rendered replies do not consume the native structural list disco
   assert.equal((await f.run('a9')).code,'dispatched');assert.equal(f.calls.length,1);
  }finally{f.win.close();}
 });
+
+test('history paging must intersect physical top native sentinel, not just align the first virtual key',async()=>{
+ const f=fixture([e('b','u9','a9')]);
+ try{
+  const doc=f.doc,box=doc.querySelector('main'),row=box.querySelector('article');let top=4000,edgeCalls=0;
+  box.style.overflowY='auto';box.style.scrollPaddingTop='80px';
+  Object.defineProperties(box,{scrollHeight:{value:6000},clientHeight:{value:700},scrollTop:{get:()=>top,set:v=>{top=v}}});
+  box.getBoundingClientRect=()=>({top:0,bottom:700,width:1000,height:700});row.getBoundingClientRect=()=>({top:80,bottom:180,width:500,height:100});
+  // The host can align the first key without exposing the earlier-page
+  // sentinel (which lives *before* the virtual list). Resolving the native
+  // promise by itself does not cause a history request.
+  f.api.scrollToKey=async()=>{f.calls.push('first-key');top=160;};
+  box.scrollTo=({top:pos})=>{edgeCalls++;top=pos;if(pos===0)f.component.memoizedProps.entries=[e('a','u1','a1'),e('b','u9','a9')]};
+  const r=await f.run('u9',{operation:'page',expectedIds:['u1','a1','u9','a9']});
+  assert.equal(r.code,'complete');assert.equal(r.covered,4);assert.equal(edgeCalls,1);assert.equal(f.calls.length,0);
+ }finally{f.win.close()}
+});
+
+test('native history top is correct for a reverse-direction scroll root',async()=>{
+ const f=fixture([e('b','u9','a9')]);
+ try{
+  const box=f.doc.querySelector('main'),row=box.querySelector('article');let moved=[];
+  box.style.overflowY='auto';box.style.flexDirection='column-reverse';Object.defineProperties(box,{scrollHeight:{value:6000},clientHeight:{value:700},scrollTop:{value:0,writable:true}});
+  row.getBoundingClientRect=()=>({top:80,height:100});box.scrollTo=o=>{moved.push(o.top);f.component.memoizedProps.entries=[e('a','u1','a1'),e('b','u9','a9')]};
+  assert.equal((await f.run('u9',{operation:'page',expectedIds:['u1','a1','u9','a9']})).code,'complete');assert.deepEqual(moved,[-5300]);assert.equal(f.calls.length,0);
+ }finally{f.win.close()}
+});
+test('new bridge does not accept a stale earlier protocol listener after same-document upgrade',async()=>{
+ const f=fixture([e('a','u1'),e('b','a9')]);try{
+  let stale=0;f.win.__pagecraftNativeHostBridge25=true;f.doc.addEventListener('pagecraft:native-host-request',()=>stale++);
+  const {relay}=require('../extension/outline-native-relay.js');const result=await relay({document:f.doc,window:f.win,conversationId:'test-chat',messageId:'a9',requestId:'ticket',inspectOnly:true});assert.equal(result.code,'ready');assert.equal(stale,0);assert.equal(f.calls.length,0);assert.equal(f.win.__pagecraftNativeHostBridge26Edge,true);
+ }finally{f.win.close()}
+});

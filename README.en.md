@@ -29,6 +29,8 @@
 4. Use Stop, close the outline, or choose a different entry to interrupt positioning. Save active edits and finish generation before preparing older history; your composer draft is not overwritten.
 5. ChatGPT UI changes, network delays, or a target that cannot be verified may prevent a jump. The extension stops rather than scrolling indefinitely. Reopen or refresh the outline when safe to retry. Shared links and other nonstandard pages may have limited support.
 
+**Tabs already open during an extension update (1.14.26+):** the extension restores a missing navigation module in the original document. No reload is needed for each jump. If browser initialization still fails, save any active edits and refresh the current page once.
+
 This uses the original ChatGPT page, not a separate mirror. No new extension permissions are required.
 
 ## Installation

@@ -28,7 +28,7 @@ test('real outline button dispatches exact native IDs, preserves full index and 
  win.fetch=()=>{throw Error("unexpected network")};
  win.FastTextExporter={async loadConversation(){requests++;return {messages:Array.from({length:count},(_,i)=>({id:'m'+i,role:i%2?'assistant':'user',summary:i===2?'A unique search phrase for the first historical answer':'repeat '+(i%3)}))}}};
  win.chrome={runtime:{sendMessage(){throw Error('unexpected worker route')}}};
- document.addEventListener('pagecraft:native-host-request',e=>{
+ document.addEventListener('pagecraft:native-host-request-v26edge',e=>{
    const m=JSON.parse(e.detail);workerCalls++;assert.equal(m.conversationId,'synthetic-poc');assert.equal(document.documentElement.getAttribute('data-pagecraft-outline-request'),m.requestId);
    let result;if(m.operation==='coverage')result={code:hydrated?'complete':'partial',covered:hydrated?count:5,entries:hydrated?count:5};
    else if(m.operation==='page'){searches++;hydrated=true;result={code:'complete',covered:count,entries:count};}
@@ -37,7 +37,7 @@ test('real outline button dispatches exact native IDs, preserves full index and 
    else{const i=Number(m.messageId.slice(1));pos=tops[i];mount();result={code:'dispatched'};
    if(displaceOn===i&&!displaced){displaced=true;setTimeout(()=>{uncoveredDisplacement=!document.querySelector('[data-archive-owned=outline-positioning]');pos=tops[count-2];mount();},180);}
  }
-   document.dispatchEvent(new win.CustomEvent('pagecraft:native-host-result',{detail:JSON.stringify({requestId:m.requestId,callId:m.callId,result})}));
+   document.dispatchEvent(new win.CustomEvent('pagecraft:native-host-result-v26edge',{detail:JSON.stringify({requestId:m.requestId,callId:m.callId,result})}));
  });
  const load=f=>win.eval(fs.readFileSync(path.join(__dirname,'../extension',f),'utf8'));
  const sleep=ms=>new Promise(r=>setTimeout(r,ms)),until=async(fn,limit=10000)=>{const t=Date.now();while(Date.now()-t<limit){if(fn())return;await sleep(60)}throw Error('timeout')};

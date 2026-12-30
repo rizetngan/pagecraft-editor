@@ -74,6 +74,25 @@ async function pagecraftNativeLocate({conversationId, messageId, requestId, insp
     const snapshot=l=>({code:coverage(l)===expectedIds.length?'complete':'partial',covered:coverage(l),entries:l.entries.length});
     const before=snapshot(list);if(operation==='coverage'||before.code==='complete')return before;
     const key=list.entries[0]?.turnKey;if(!valid(key))return {code:'unsupported',reason:'invalid-first-key'};
+    // The host's earlier-history sentinel is located *before* the virtual
+    // turns and observed against the native scroll container. Aligning the
+    // first virtual row does not necessarily intersect that sentinel. Bind
+    // the actual common scroll root through current native rows and reach
+    // its physical start, exactly as a normal user scroll-to-top would.
+    let root=null,ambiguous=false;
+    for(const entry of list.entries){
+      const row=list.api.getRowElement(entry.turnKey);if(!row?.isConnected)continue;
+      let box=row.parentElement;
+      while(box&&!(box.scrollHeight>box.clientHeight+1&&/auto|scroll/.test(getComputedStyle(box).overflowY)))box=box.parentElement;
+      if(!box)continue;
+      if(root&&root!==box){ambiguous=true;break;}root=box;
+    }
+    if(ambiguous)return {code:'unsupported',reason:'ambiguous-history-scroll-root',covered:before.covered,entries:before.entries};
+    const goToStart=()=>{
+      if(!root?.isConnected||!active())return false;
+      const reverse=getComputedStyle(root).flexDirection==='column-reverse';
+      root.scrollTo({top:reverse?-Math.max(0,root.scrollHeight-root.clientHeight):0,left:root.scrollLeft,behavior:'instant'});return true;
+    };
     const ctl=new AbortController();let timer,observer;
     try{
       observer=new MutationObserver(()=>{if(!active())ctl.abort();});observer.observe(document.documentElement,{attributes:true,attributeFilter:[owner]});
@@ -82,16 +101,18 @@ async function pagecraftNativeLocate({conversationId, messageId, requestId, insp
       // list can expand several seconds after it settles; neither signal
       // alone is completion. Never dispatch a second request on timeout.
       let nativeDone=false,nativeRejected=false;
-      Promise.resolve().then(()=>active()?list.api.scrollToKey(key,row=>row,{align:'top',signal:ctl.signal}):false).then(()=>{nativeDone=true;},()=>{nativeRejected=true;});
+      // A document without a measurable native scroll root retains the
+      // existing exact-key invocation; never invent a scroll container.
+      Promise.resolve().then(()=>active()?(root?goToStart():list.api.scrollToKey(key,row=>row,{align:'top',signal:ctl.signal})):false).then(()=>{nativeDone=true;},()=>{nativeRejected=true;});
       timer=setTimeout(()=>ctl.abort(),26000);
       const deadline=performance.now()+25500;
       while(active()&&!ctl.signal.aborted&&performance.now()<deadline){
         await new Promise(r=>setTimeout(r,850));if(!active()||ctl.signal.aborted)break;
         const next=findList();if(!next.list)continue;
         const result=snapshot(next.list);
-        if(result.covered>before.covered&&result.entries>before.entries&&next.list.entries[0]?.turnKey!==key)return {...result,reason:nativeDone?'expanded-after-native':'expanded-during-native'};
+        if(result.covered>before.covered&&result.entries>before.entries&&next.list.entries[0]?.turnKey!==key)return {...result,reason:root?'expanded-at-native-edge':nativeDone?'expanded-after-native':'expanded-during-native'};
       }
-      return {code:active()?'no-progress':'cancelled',reason:nativeRejected?'native-rejected':nativeDone?'no-new-exact-ids':'native-pending',covered:before.covered,entries:before.entries};
+      return {code:active()?'no-progress':'cancelled',reason:nativeRejected?'native-rejected':root?'native-edge-no-new-exact-ids':nativeDone?'no-new-exact-ids':'native-pending',covered:before.covered,entries:before.entries};
     }finally{clearTimeout(timer);observer?.disconnect();ctl.abort();}
   }
   const matches=list.entries.filter(e=>Array.isArray(e?.turn?.messageIds)&&e.turn.messageIds.includes(messageId));
@@ -168,13 +189,13 @@ if(typeof module==='object'&&module.exports)module.exports={pagecraftNativeLocat
 /* Normal Chrome MV3 declarative MAIN-world entry point. The page only gets
  * a narrow navigation relay; no extension API, storage, credentials or content
  * are shared through it. The isolated outline independently verifies landing. */
-if(typeof document==='object'&&typeof window==='object'&&!globalThis.__pagecraftNativeHostBridge25){
-  globalThis.__pagecraftNativeHostBridge25=true;
-  document.addEventListener('pagecraft:native-host-request',async event=>{
+if(typeof document==='object'&&typeof window==='object'&&!globalThis.__pagecraftNativeHostBridge26Edge){
+  globalThis.__pagecraftNativeHostBridge26Edge=true;
+  document.addEventListener('pagecraft:native-host-request-v26edge',async event=>{
     let data;try{data=JSON.parse(event.detail);}catch{return;}
     if(!data||typeof data.requestId!=='string'||document.documentElement.getAttribute('data-pagecraft-outline-request')!==data.requestId)return;
     let result;try{result=await pagecraftNativeLocate(data);}catch{result={code:'failed'};}
     const safe={code:result.code,reason:result.reason,entries:result.entries,covered:result.covered};
-    document.dispatchEvent(new CustomEvent('pagecraft:native-host-result',{detail:JSON.stringify({requestId:data.requestId,callId:data.callId,result:safe})}));
+    document.dispatchEvent(new CustomEvent('pagecraft:native-host-result-v26edge',{detail:JSON.stringify({requestId:data.requestId,callId:data.callId,result:safe})}));
   });
 }

@@ -303,6 +303,8 @@
   document.documentElement.append(host);
   const $ = id => shadow.getElementById(id);
   const toggle = $('toggle'), panel = $('panel'), search = $('search'), list = $('rows'), status = $('status');
+  status.dataset.protocol='native-edge-v26';
+  try{status.dataset.version=globalThis.chrome?.runtime?.getManifest()?.version_name||'1.14.26';}catch{status.dataset.version='1.14.26';}
   const more = $('more'), rail = $('rail'), thumb = $('thumb');
   const summaryBody = $('summary-body'), summaryText = $('summary-text');
   let hintDismissed = false, summaryFor = '', summaryListY = 0, lastSummaryWidth = -1;
@@ -869,7 +871,7 @@
       // A click that precedes the initial index/coverage pass may start it.
       // Once attempted, never silently repage on each click.
       stopJump();if(!initAttempted){await initializeHistory(id);return;}
-      unavailableId=id;jumpState=failed;status.dataset.result='unavailable';status.dataset.seekReason='initialization-incomplete';render();return;
+      unavailableId=id;jumpState=()=>t('side.outline.initializationFailed');status.dataset.result='unavailable';status.dataset.seekReason='initialization-incomplete';render();return;
     }
     if(response?.code!=='ready'){fail(response?.reason||response?.code||'host-unavailable');return;}
     // Keep the original page intact, but hide intermediate virtualizer

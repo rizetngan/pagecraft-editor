@@ -6,6 +6,24 @@ const allowed = url => /^https:\/\/(chatgpt\.com|chat\.openai\.com)\//.test(url 
 // Tabs opened before the extension was installed or reloaded have no script, or the old version's
 // script cut off from the extension: they get the current one.
 const contentFiles = () => chrome.runtime.getManifest().content_scripts[0].js;
+const nativeHostFiles = () => ['outline-native-host.js'];
+async function injectNativeHost(target) {
+  return chrome.scripting.executeScript({target,files:nativeHostFiles(),world:'MAIN'});
+}
+// The manifest installs MAIN on newly loaded documents, not automatically
+// on documents that were open before this extension was installed/updated.
+// A read-only outline preflight may repair a missing bridge in precisely
+// its originating top-level document, never in a different tab or route.
+async function ensureNativeHost(message,sender) {
+  if(sender.frameId!==0||!Number.isInteger(sender.tab?.id)||typeof sender.documentId!=='string'||!sender.documentId||!outlineId(message.conversationId))return {code:'unsupported'};
+  try {
+    const source=new URL(sender.url),tab=await chrome.tabs.get(sender.tab.id),live=new URL(tab?.url||'');
+    if(!allowed(source.href)||!allowed(live.href)||source.origin!==live.origin||outlineConversation(live.pathname)!==message.conversationId)return {code:'unsupported'};
+    const results=await injectNativeHost({tabId:sender.tab.id,documentIds:[sender.documentId]});
+    if(!results?.some(r=>r.frameId===0&&r.documentId===sender.documentId))return {code:'unsupported'};
+    return {code:'ready'};
+  }catch{return {code:'unsupported'};}
+}
 // A target handoff survives one native document navigation, never stores a
 // message body or composer draft, and is scoped to one extension session/tab.
 const outlineKey = tabId => 'pagecraft-outline-direct:' + tabId;
@@ -92,8 +110,13 @@ async function outlineDirect(message,sender) {
 chrome.tabs?.onRemoved?.addListener(tabId=>{chrome.storage.session?.remove(outlineKey(tabId)).catch(()=>{});});
 
 chrome.runtime.onInstalled.addListener(async () => {
-  for (const tab of await chrome.tabs.query({url: ['https://chatgpt.com/*', 'https://chat.openai.com/*']}))
-    chrome.scripting.executeScript({target: {tabId: tab.id}, files: contentFiles()}).catch(() => {});
+  await Promise.all((await chrome.tabs.query({url:['https://chatgpt.com/*','https://chat.openai.com/*']})).filter(tab=>Number.isInteger(tab.id)&&allowed(tab.url)).map(async tab=>{
+    const target={tabId:tab.id};
+    // Sequence the two execution worlds. A MAIN injection failure must not
+    // remove the editor/export UI; the outline can recover it on preflight.
+    await injectNativeHost(target).catch(()=>{});
+    await chrome.scripting.executeScript({target,files:contentFiles(),world:'ISOLATED'}).catch(()=>{});
+  }));
 });
 // Alt+Shift+E (changeable in chrome://extensions/shortcuts) opens or closes the sidebar.
 chrome.commands.onCommand.addListener(async command => {
@@ -105,6 +128,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (!sender.tab || !allowed(sender.url)) return;
   (async () => {
     try {I18n.setLocale((await chrome.storage.local.get('language')).language);} catch {}
+    if(message.type==='outline:native-ensure')return ensureNativeHost(message,sender);
     if (['outline:direct-prepare','outline:direct-take','outline:direct-cancel','outline:direct-new-tab'].includes(message.type)) return outlineDirect(message,sender);
     if (message.type === 'archive:download') {
       if (!message.url?.startsWith('blob:' + new URL(sender.url).origin + '/')) throw Error(t('bg.badDownload'));

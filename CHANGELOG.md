@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.14.26 · Repair navigation initialization after install or update
+
+- Inject the MAIN-world navigation bridge before the isolated UI in already-open ChatGPT tabs when the extension is installed or updated.
+- Recover a missing bridge only during read-only preflight, bound to the exact active top-level document; do not repeat any timed-out navigation operation.
+- Reach the verified native scroll container’s start to expose ChatGPT’s history-loading boundary, instead of relying only on the first virtual row’s estimated position. Confirm each batch by its exact IDs.
+- Use a versioned bridge protocol so a previously injected host listener cannot handle a new outline’s requests.
+- Preserve existing editing, export, directory layout, navigation behavior and extension permissions.
+- Regression verification: 342 passed, 0 failed, 65 skipped (optional fixtures/browser dependencies). 20 nonadjacent original-page jumps passed in 198- and 243-entry conversations in the test browser; the reported daily Chrome navigation failure was also retested successfully by the user. Initial history loading and post-arrival stability checks still take time.
+
 ## 1.14.25 · Stable conversation outline navigation
 
 - Prepare the original ChatGPT conversation's history once per opened document, using its normal history-loading mechanism; show progress and allow cancellation.
